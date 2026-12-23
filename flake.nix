@@ -29,10 +29,13 @@
               box64-wine = import ./pkgs/box64-wine.nix {
                 inherit pkgs pkgsX86 lib;
               };
+              steam-arm64 = import ./pkgs/steam-arm64.nix {
+                inherit pkgs lib;
+              };
               turnipPackages = import ./pkgs/turnip { inherit pkgs lib; };
             in
             {
-              inherit box64-wine;
+              inherit box64-wine steam-arm64;
             }
             // turnipPackages
           );
@@ -46,6 +49,7 @@
               ai-tools
               ;
             box64-wine = arm64Packages.box64-wine or null;
+            steam-arm64 = arm64Packages.steam-arm64 or null;
           };
         in
         {
@@ -90,7 +94,9 @@
                   "${ps.box64-wine}/bin/oronix-dxvk-setup" \
                   "${ps.box64-wine}/bin/oronix-wine-run" \
                   "${ps.box64-wine}/bin/oronix-wine-dxvk" \
-                  "${ps.box64-wine}/bin/wineserver"; do
+                  "${ps.box64-wine}/bin/wineserver" \
+                  "${ps.steam-arm64}/bin/oronix-steam-arm64" \
+                  "${ps.steam-arm64}/bin/oronix-steamcmd-arm64"; do
                   echo "Checking $bin"
                   sh -n "$bin"
                 done

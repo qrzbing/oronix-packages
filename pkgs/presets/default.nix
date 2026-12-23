@@ -5,6 +5,7 @@
   gpu-tools,
   ai-tools,
   box64-wine ? null,
+  steam-arm64 ? null,
 }:
 
 let
@@ -117,6 +118,19 @@ in
     ];
     meta = {
       description = "Oronix Windows Apps (Box64 + Wine + DXVK) preset for ARM64";
+      platforms = [ "aarch64-linux" ];
+    };
+  };
+
+  preset-steam-arm64 = pkgs.buildEnv {
+    name = "oronix-preset-steam-arm64";
+    ignoreCollisions = true;
+    paths = [
+      steam-arm64
+      pkgs.dejavu_fonts
+    ];
+    meta = {
+      description = "Experimental Oronix Native ARM64 Steam & SteamCMD preset";
       platforms = [ "aarch64-linux" ];
     };
   };
