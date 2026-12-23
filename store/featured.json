@@ -641,18 +641,18 @@
       "tags": ["video", "audio", "player", "streaming"]
     },
     {
-      "sourceId": "qrzbing-nur-packages",
-      "attr": "qrzCustomized.musescore",
+      "sourceId": "nixos-unstable",
+      "attr": "musescore",
       "pname": "musescore",
       "name": {
         "en": "MuseScore Studio",
         "zh-CN": "MuseScore 乐谱制作"
       },
       "description": {
-        "en": "Open-source music notation and composition studio customized for up-to-date Linux builds.",
-        "zh-CN": "开源专业乐谱制作与作曲软件（qrzbing/nur-packages 定制更新版本）。"
+        "en": "Open-source music notation and composition software for creating, playing, and printing sheet music.",
+        "zh-CN": "开源专业乐谱制作与作曲软件，支持五线谱编辑、音频试听与乐谱排版导出。"
       },
-      "categories": ["creative", "oronix"],
+      "categories": ["creative"],
       "unfree": false,
       "systems": ["aarch64-linux", "x86_64-linux"],
       "tags": ["music", "notation", "score", "audio"]
