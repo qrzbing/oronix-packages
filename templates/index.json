@@ -1,0 +1,305 @@
+{
+  "schemaVersion": 1,
+  "flakeRepo": "github:qrzbing/oronix-packages",
+  "presets": [
+    {
+      "id": "kde-desktop",
+      "name": {
+        "en": "KDE File Manager Suite",
+        "zh-CN": "KDE 文件管理完整套件"
+      },
+      "description": {
+        "en": "Pre-installs Dolphin file manager, default MIME associations, thumbnails/KIO plugins, and Breeze icons out of the box.",
+        "zh-CN": "预装 Dolphin 文件管理器及默认应用关联、MIME 数据库、缩略图/协议扩展与 Breeze 图标，开箱即用。"
+      },
+      "suggestedName": "KDE Desktop",
+      "systems": [
+        "aarch64-linux",
+        "x86_64-linux"
+      ],
+      "flakeAttr": "preset-kde",
+      "packages": [
+        {
+          "sourceId": "oronix-packages",
+          "attr": "preset-kde"
+        }
+      ],
+      "instance": {},
+      "appOverrides": {},
+      "customApps": []
+    },
+    {
+      "id": "gpu-benchmark",
+      "name": {
+        "en": "GPU Benchmark Demo",
+        "zh-CN": "GPU 性能基准演示"
+      },
+      "description": {
+        "en": "Pre-installs vkmark, glmark2, mesa-demos, and vulkan-tools with Zink enabled plus one-tap Vulkan/EGL info and 1080p benchmark launchers.",
+        "zh-CN": "预装 vkmark、glmark2、mesa-demos 与 vulkan-tools，默认开启 Zink 并附带 Vulkan/EGL 检测与 1080p 基准测试一键入口。"
+      },
+      "suggestedName": "GPU Demo",
+      "systems": [
+        "aarch64-linux",
+        "x86_64-linux"
+      ],
+      "flakeAttr": "preset-gpu-benchmark",
+      "packages": [
+        {
+          "sourceId": "oronix-packages",
+          "attr": "preset-gpu-benchmark"
+        }
+      ],
+      "instance": {
+        "zink": true
+      },
+      "appOverrides": {},
+      "customApps": [
+        {
+          "key": "builtin:gpu-info",
+          "name": "Vulkan & EGL Info",
+          "exec": "oronix-gpu-info",
+          "terminal": true
+        },
+        {
+          "key": "builtin:gpu-vkmark",
+          "name": "vkmark (Vulkan 1080p)",
+          "exec": "vkmark --winsys wayland --size 1920x1080",
+          "terminal": true
+        },
+        {
+          "key": "builtin:gpu-glmark2",
+          "name": "glmark2 (OpenGL 1080p)",
+          "exec": "glmark2-wayland --size 1920x1080",
+          "terminal": true
+        },
+        {
+          "key": "builtin:gpu-vkcube",
+          "name": "vkcube (Wayland)",
+          "exec": "vkcube-wayland",
+          "terminal": false
+        }
+      ]
+    },
+    {
+      "id": "creative-suite",
+      "name": {
+        "en": "Blender + Krita Creative Suite",
+        "zh-CN": "Blender + Krita 创意套件"
+      },
+      "description": {
+        "en": "Pre-installs Blender, Krita, and Breeze icons with Zink acceleration and landscape + manual-IME presets for pen and touch workflows.",
+        "zh-CN": "预装 Blender、Krita 与 Breeze 图标，默认开启 Zink 加速并为触控/手写笔预设横屏与禁用自动弹键盘。"
+      },
+      "suggestedName": "Creative",
+      "systems": [
+        "aarch64-linux",
+        "x86_64-linux"
+      ],
+      "flakeAttr": "preset-creative",
+      "packages": [
+        {
+          "sourceId": "oronix-packages",
+          "attr": "preset-creative"
+        }
+      ],
+      "instance": {
+        "zink": true
+      },
+      "appOverrides": {
+        "blender.desktop": {
+          "orientation": "landscape",
+          "disableAutoIme": true
+        },
+        "org.kde.krita.desktop": {
+          "orientation": "landscape",
+          "disableAutoIme": true
+        }
+      },
+      "customApps": []
+    },
+    {
+      "id": "dev-workspace",
+      "name": {
+        "en": "VSCodium + Zed Dev Workspace",
+        "zh-CN": "VSCodium + Zed 开发工作站"
+      },
+      "description": {
+        "en": "Pre-installs VSCodium, Zed Editor, Git, ripgrep, fd, and foot terminal with unprivileged dev user, Zink, and browser/Electron sandbox compatibility.",
+        "zh-CN": "预装 VSCodium、Zed 编辑器、Git、ripgrep、fd 与 foot 终端，预设普通用户 dev、Zink 加速与浏览器/Electron 沙盒兼容。"
+      },
+      "suggestedName": "Dev",
+      "systems": [
+        "aarch64-linux",
+        "x86_64-linux"
+      ],
+      "flakeAttr": "preset-dev",
+      "packages": [
+        {
+          "sourceId": "oronix-packages",
+          "attr": "preset-dev"
+        }
+      ],
+      "instance": {
+        "fakeRoot": false,
+        "username": "dev",
+        "zink": true,
+        "compatSandbox": true
+      },
+      "appOverrides": {},
+      "customApps": []
+    },
+    {
+      "id": "local-vulkan-ai",
+      "name": {
+        "en": "Local Vulkan AI",
+        "zh-CN": "本地 Vulkan AI"
+      },
+      "description": {
+        "en": "Pre-installs llama.cpp (Vulkan), vulkan-tools, and curl with Zink enabled plus one-tap Vulkan AI device inspector and Llama.cpp WebUI launchers.",
+        "zh-CN": "预装 llama.cpp (Vulkan)、vulkan-tools 与 curl，默认开启 Zink 并附带一键 Vulkan AI 设备检测与 Llama.cpp WebUI 启动入口。"
+      },
+      "suggestedName": "Vulkan AI",
+      "systems": [
+        "aarch64-linux",
+        "x86_64-linux"
+      ],
+      "flakeAttr": "preset-vulkan-ai",
+      "packages": [
+        {
+          "sourceId": "oronix-packages",
+          "attr": "preset-vulkan-ai"
+        }
+      ],
+      "instance": {
+        "zink": true
+      },
+      "appOverrides": {},
+      "customApps": [
+        {
+          "key": "builtin:ai-devices",
+          "name": "Vulkan AI Devices",
+          "exec": "oronix-ai-devices",
+          "terminal": true
+        },
+        {
+          "key": "builtin:ai-webui",
+          "name": "Llama.cpp WebUI",
+          "exec": "oronix-llama-webui",
+          "terminal": true
+        }
+      ]
+    },
+    {
+      "id": "wps-office",
+      "name": {
+        "en": "WPS Office Suite",
+        "zh-CN": "WPS Office 办公套件"
+      },
+      "description": {
+        "en": "Pre-installs WPS Office 365 (from built-in qrzbing/nur-packages) and metric-compatible Office fonts (Carlito, Caladea, Liberation, DejaVu) with an unprivileged office user, sandbox compatibility, and hidden diagnostic launcher.",
+        "zh-CN": "预装 WPS Office 365（来自内置 qrzbing/nur-packages）与 Office 度量兼容字体（Carlito、Caladea、Liberation、DejaVu），预设普通用户 office、沙盒兼容并隐藏诊断工具入口。"
+      },
+      "suggestedName": "WPS Office",
+      "systems": [
+        "aarch64-linux",
+        "x86_64-linux"
+      ],
+      "flakeAttr": "preset-office-fonts",
+      "packages": [
+        {
+          "sourceId": "qrzbing-nur-packages",
+          "flakeUrl": "github:qrzbing/nur-packages",
+          "attr": "wpsoffice-365",
+          "allowUnfree": true,
+          "systems": [
+            "aarch64-linux",
+            "x86_64-linux"
+          ]
+        },
+        {
+          "sourceId": "oronix-packages",
+          "attr": "preset-office-fonts",
+          "systems": [
+            "aarch64-linux",
+            "x86_64-linux"
+          ]
+        }
+      ],
+      "instance": {
+        "fakeRoot": false,
+        "username": "office",
+        "compatSandbox": true
+      },
+      "appOverrides": {
+        "wps-office-diagnostictool.desktop": {
+          "hidden": true
+        }
+      },
+      "customApps": []
+    },
+    {
+      "id": "box64-wine",
+      "name": {
+        "en": "Windows Apps (Box64 + Wine · Experimental)",
+        "zh-CN": "Windows 应用 (Box64 + Wine · 实验性)"
+      },
+      "description": {
+        "en": "Experimental ARM64 preset. Installs Box64 0.4.4, x86_64 Wine 11.0 WoW64 (winewayland.drv), DXVK 3.1.1 (64-bit & 32-bit), and DejaVu fonts with an unprivileged wine user, Zink/Turnip acceleration, and .exe / winecfg / Explorer / DXVK tools.",
+        "zh-CN": "实验性 ARM64 预设。预装 Box64 0.4.4、x86_64 Wine 11.0 WoW64（winewayland.drv）、DXVK 3.1.1（64 位与 32 位）与 DejaVu 字体，预设普通用户 wine、Zink/Turnip 加速及 .exe 启动、Wine 设置、文件管理与 DXVK 工具。"
+      },
+      "suggestedName": "Windows (Box64)",
+      "systems": [
+        "aarch64-linux"
+      ],
+      "flakeAttr": "preset-box64-wine",
+      "packages": [
+        {
+          "sourceId": "oronix-packages",
+          "attr": "preset-box64-wine",
+          "systems": [
+            "aarch64-linux"
+          ]
+        }
+      ],
+      "instance": {
+        "fakeRoot": false,
+        "username": "wine",
+        "zink": true,
+        "compatSandbox": true
+      },
+      "appOverrides": {
+        "builtin:wine-explorer": {
+          "orientation": "landscape",
+          "disableAutoIme": true
+        }
+      },
+      "customApps": [
+        {
+          "key": "builtin:wine-run",
+          "name": "Run Windows .exe",
+          "exec": "oronix-wine-run",
+          "terminal": true
+        },
+        {
+          "key": "builtin:wine-cfg",
+          "name": "Wine Configuration",
+          "exec": "oronix-wine winecfg",
+          "terminal": false
+        },
+        {
+          "key": "builtin:wine-explorer",
+          "name": "Wine File Explorer",
+          "exec": "oronix-wine winefile",
+          "terminal": false
+        },
+        {
+          "key": "builtin:wine-dxvk",
+          "name": "Wine / DXVK Status & Setup",
+          "exec": "oronix-wine-dxvk",
+          "terminal": true
+        }
+      ]
+    }
+  ]
+}
