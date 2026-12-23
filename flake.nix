@@ -96,7 +96,8 @@
                   "${ps.box64-wine}/bin/oronix-wine-dxvk" \
                   "${ps.box64-wine}/bin/wineserver" \
                   "${ps.steam-arm64}/bin/oronix-steam-arm64" \
-                  "${ps.steam-arm64}/bin/oronix-steamcmd-arm64"; do
+                  "${ps.steam-arm64}/bin/oronix-steamcmd-arm64" \
+                  "${ps.steam-arm64}/bin/oronix-gpu-run"; do
                   echo "Checking $bin"
                   sh -n "$bin"
                 done

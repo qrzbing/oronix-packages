@@ -145,6 +145,12 @@ Launch flags:
   --bigpicture   Launch Steam Deck / Big Picture UI (-gamepadui -steamdeck -steamos3)
   --gpu          Do not disable CEF GPU flags (for testing accelerated vs software CEF)
   --help, -h     Show this help message
+
+Game GPU acceleration (Wayland + Turnip/Zink):
+  Steam UI runs on X11 + softpipe, so child games inherit X11/softpipe unless restored.
+  Set Steam Launch Options per game to restore Oronix Wayland GPU acceleration:
+    oronix-gpu-run %command%
+    oronix-gpu-run --no-x11 %command%   (also unsets DISPLAY, e.g. for Wine/Proton)
 EOF
     }
 
@@ -626,12 +632,30 @@ SHIM_RUN
       export DISPLAY=":0"
     fi
 
-    # X11 client on Oronix shm Xwayland: clear Wayland-only Zink overrides, and default to
-    # softpipe instead of llvmpipe (LLVM 21 JIT emits SVE SIGILL on Armv9 cores without kernel SVE).
+    # Snapshot Oronix's original Wayland/GPU environment once before applying Steam's
+    # X11 + softpipe UI overrides, so game child processes (via oronix-gpu-run or future
+    # compatibilitytools.d wrappers) can cleanly restore Turnip Vulkan + Mesa Zink + Wayland.
+    if [ -z "''${ORONIX_STEAM_ORIG_CAPTURED:-}" ]; then
+      export ORONIX_STEAM_ORIG_CAPTURED=1
+      export ORONIX_ORIG_WAYLAND_DISPLAY="''${WAYLAND_DISPLAY:-wayland-0}"
+      export ORONIX_ORIG_MESA_LOADER_DRIVER_OVERRIDE="''${MESA_LOADER_DRIVER_OVERRIDE:-}"
+      export ORONIX_ORIG_GALLIUM_DRIVER="''${GALLIUM_DRIVER:-}"
+      export ORONIX_ORIG_NIX_LD_LIBRARY_PATH="''${NIX_LD_LIBRARY_PATH:-}"
+      export ORONIX_ORIG_GIO_EXTRA_MODULES="''${GIO_EXTRA_MODULES:-}"
+    fi
+
+    # X11 client on Oronix shm Xwayland: clear Wayland-only Zink overrides, default to
+    # softpipe instead of llvmpipe (LLVM 21 JIT emits SVE SIGILL on Armv9 cores without kernel SVE),
+    # and force X11 backends so inherited Wayland vars from Oronix terminals (e.g. kitty) do not
+    # break steamwebhelper ("SDL_Init failed: wayland not available").
+    # Keep WAYLAND_DISPLAY, VK_ICD_FILENAMES, and LD_PRELOAD intact for game child processes.
     unset MESA_LOADER_DRIVER_OVERRIDE GIO_EXTRA_MODULES
     case "''${GALLIUM_DRIVER:-}" in
       ""|zink) export GALLIUM_DRIVER=softpipe ;;
     esac
+    export SDL_VIDEODRIVER=x11
+    export SDL_VIDEO_DRIVER=x11
+    export GDK_BACKEND=x11
 
     # Avoid libpulse autospawn fork storms when running outside a PulseAudio session.
     if [ -z "''${PULSE_SERVER:-}" ] && [ -z "''${PULSE_CLIENTCONFIG:-}" ]; then
@@ -771,12 +795,122 @@ SHIM_RUN
     export NIX_LD_LIBRARY_PATH="/run/opengl-driver/lib:${vulkanLoaderLib}:$CMD_ROOT/linuxarm64:$LIBS_DIR''${NIX_LD_LIBRARY_PATH:+:$NIX_LD_LIBRARY_PATH}"
     exec "$CMD_ROOT/linuxarm64/steamcmd" "$@"
   '';
+
+  oronixGpuRun = pkgs.writeShellScriptBin "oronix-gpu-run" ''
+    set -eu
+
+    usage() {
+      cat <<'EOF'
+Usage:
+  oronix-gpu-run [options] [--] <command> [args...]
+  oronix-gpu-run --print-env
+
+Restore Oronix's native Wayland + Turnip Vulkan / Mesa Zink GPU environment for games
+launched from Steam (whose UI runs under X11 + softpipe).
+
+Options:
+  --no-x11            Unset DISPLAY so Wayland-capable engines / Wine (winewayland.drv)
+                      do not prefer Xwayland
+  --keep-steam-libs   Keep Steam's NIX_LD_LIBRARY_PATH instead of restoring Oronix's original one
+  --print-env         Print the restored display/GPU environment variables and exit (or before exec)
+  --help, -h          Show this help message
+
+Steam Launch Options examples:
+  oronix-gpu-run %command%
+  oronix-gpu-run --no-x11 %command%
+EOF
+    }
+
+    NO_X11=0
+    KEEP_STEAM_LIBS=0
+    PRINT_ENV=0
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --no-x11|--wayland-only) NO_X11=1; shift ;;
+        --keep-steam-libs) KEEP_STEAM_LIBS=1; shift ;;
+        --print-env) PRINT_ENV=1; shift ;;
+        --help|-h) usage; exit 0 ;;
+        --) shift; break ;;
+        -*)
+          echo "ERROR: Unknown option: $1" >&2
+          usage >&2
+          exit 2
+          ;;
+        *) break ;;
+      esac
+    done
+
+    export WAYLAND_DISPLAY="''${ORONIX_ORIG_WAYLAND_DISPLAY:-''${WAYLAND_DISPLAY:-wayland-0}}"
+    export XDG_SESSION_TYPE=wayland
+    export SDL_VIDEODRIVER=wayland
+    export SDL_VIDEO_DRIVER=wayland
+    export GDK_BACKEND=wayland
+    export QT_QPA_PLATFORM="wayland;xcb"
+    export MU_QT_QPA_PLATFORM="wayland;xcb"
+    export MOZ_ENABLE_WAYLAND=1
+    export ELECTRON_OZONE_PLATFORM_HINT=auto
+
+    if [ -n "''${ORONIX_ORIG_MESA_LOADER_DRIVER_OVERRIDE:-}" ]; then
+      export MESA_LOADER_DRIVER_OVERRIDE="$ORONIX_ORIG_MESA_LOADER_DRIVER_OVERRIDE"
+    else
+      export MESA_LOADER_DRIVER_OVERRIDE=zink
+    fi
+
+    if [ -n "''${ORONIX_ORIG_GALLIUM_DRIVER:-}" ] && [ "$ORONIX_ORIG_GALLIUM_DRIVER" != "softpipe" ]; then
+      export GALLIUM_DRIVER="$ORONIX_ORIG_GALLIUM_DRIVER"
+    else
+      export GALLIUM_DRIVER=zink
+    fi
+
+    if [ -n "''${ORONIX_ORIG_GIO_EXTRA_MODULES:-}" ]; then
+      export GIO_EXTRA_MODULES="$ORONIX_ORIG_GIO_EXTRA_MODULES"
+    fi
+
+    if [ "$KEEP_STEAM_LIBS" = "0" ] && [ -n "''${ORONIX_STEAM_ORIG_CAPTURED:-}" ]; then
+      if [ -n "''${ORONIX_ORIG_NIX_LD_LIBRARY_PATH:-}" ]; then
+        export NIX_LD_LIBRARY_PATH="$ORONIX_ORIG_NIX_LD_LIBRARY_PATH"
+      else
+        unset NIX_LD_LIBRARY_PATH
+      fi
+    fi
+
+    if [ "$NO_X11" = "1" ]; then
+      unset DISPLAY
+    fi
+
+    if [ "$PRINT_ENV" = "1" ]; then
+      printf 'DISPLAY=%s\n' "''${DISPLAY:-}"
+      printf 'WAYLAND_DISPLAY=%s\n' "''${WAYLAND_DISPLAY:-}"
+      printf 'XDG_SESSION_TYPE=%s\n' "''${XDG_SESSION_TYPE:-}"
+      printf 'SDL_VIDEODRIVER=%s\n' "''${SDL_VIDEODRIVER:-}"
+      printf 'SDL_VIDEO_DRIVER=%s\n' "''${SDL_VIDEO_DRIVER:-}"
+      printf 'GDK_BACKEND=%s\n' "''${GDK_BACKEND:-}"
+      printf 'QT_QPA_PLATFORM=%s\n' "''${QT_QPA_PLATFORM:-}"
+      printf 'MESA_LOADER_DRIVER_OVERRIDE=%s\n' "''${MESA_LOADER_DRIVER_OVERRIDE:-}"
+      printf 'GALLIUM_DRIVER=%s\n' "''${GALLIUM_DRIVER:-}"
+      printf 'VK_ICD_FILENAMES=%s\n' "''${VK_ICD_FILENAMES:-}"
+      printf 'LD_PRELOAD=%s\n' "''${LD_PRELOAD:-}"
+      printf 'NIX_LD_LIBRARY_PATH=%s\n' "''${NIX_LD_LIBRARY_PATH:-}"
+      if [ "$#" -eq 0 ]; then
+        exit 0
+      fi
+    fi
+
+    if [ "$#" -eq 0 ]; then
+      echo "ERROR: Missing command to run." >&2
+      usage >&2
+      exit 2
+    fi
+
+    exec "$@"
+  '';
 in
 pkgs.buildEnv {
   name = "oronix-steam-arm64";
   paths = [
     oronixSteamArm64
     oronixSteamcmdArm64
+    oronixGpuRun
   ];
   pathsToLink = [ "/bin" ];
   meta = {

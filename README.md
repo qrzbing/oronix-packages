@@ -36,8 +36,67 @@ Oronix 官方外部 Nix Flake 与静态元数据目录仓库，提供零编译�
 | --- | --- |
 | `box64-wine` | RPATH-patched Box64 + x86_64 Wine WoW64 (`winewayland.drv`) + DXVK (64/32-bit) + `oronix-box64`, `oronix-wine`, `oronix-dxvk-setup`, `oronix-wine-run`, `oronix-wine-dxvk`, and CLI aliases |
 | `preset-box64-wine` | `box64-wine` + `dejavu_fonts` |
+| `steam-arm64` | Experimental native ARM64 Steam & SteamCMD runtime bootstrapper (`oronix-steam-arm64`, `oronix-steamcmd-arm64`, `oronix-gpu-run`; downloads official Valve ARM64 binaries on first run) |
+| `preset-steam-arm64` | `steam-arm64` + `dejavu_fonts` |
 | `turnip-<slug>` | Prebuilt glibc KGSL Turnip Vulkan ICD for each variant in `drivers/drivers.json` (`standard`, `a8xx`, `banners-aio`, `8g2-oneui`, `710-720-test`) |
 | `opengl-driver-turnip-<slug>` | Ready-to-mount `/run/opengl-driver` `buildEnv` (`hiPrio turnip-<slug>` + `lowPrio mesa`) |
+
+## Native ARM64 Steam Usage / 原生 ARM64 Steam 使用说明
+
+`steam-arm64` runs Valve's official native `linuxarm64` Steam client on Oronix without bundling proprietary Valve binaries into Nix.
+
+`steam-arm64` 用于在 Oronix 上运行 Valve 官方原生 `linuxarm64` Steam 客户端（首次运行时直接从 Valve CDN 下载官方二进制，不在仓库内打包闭源资产）。
+
+### Quick Start / 快速上手
+
+```bash
+# 1. Download & bootstrap Valve ARM64 Steam binaries / 首次拉取并初始化 Steam
+oronix-steam-arm64 setup
+
+# 2. Verify libraries, symbols, and lsof / 检查动态库、符号与 lsof
+oronix-steam-arm64 doctor
+
+# 3. Launch Steam UI / 启动 Steam 客户端
+oronix-steam-arm64
+
+# Stop cleanly when needed / 退出 Steam
+oronix-steam-arm64 stop
+```
+
+### Steam UI (X11 CPU) vs. Games (Wayland GPU) / 客户端与游戏渲染分离说明
+
+- **Why they are split / 为什么要分开**：
+  - Steam's desktop UI (`steamwebhelper` / CEF) requires X11, and Oronix runs shm `xwayland-satellite -glamor none` without X11 GPU acceleration. `oronix-steam-arm64` therefore forces `SDL_VIDEODRIVER=x11`, `SDL_VIDEO_DRIVER=x11`, `GDK_BACKEND=x11`, and `GALLIUM_DRIVER=softpipe` (avoiding Mesa `llvmpipe` LLVM 21 SVE `SIGILL` on Armv9 phones without kernel SVE) so the Steam UI starts reliably.
+  - Meanwhile, Oronix's hardware GPU path (**Turnip Vulkan + Mesa Zink over Wayland `zwp_linux_dmabuf_v1`**) works natively over Wayland.
+  - Steam 桌面端（`steamwebhelper`）只走 X11，而 Oronix 的 `xwayland-satellite -glamor none` 无 X11 硬件加速，因此 `oronix-steam-arm64` 会强制客户端走 X11 + `softpipe`（同时规避未开内核 SVE 的 Armv9 手机上 `llvmpipe` JIT 触发 `SIGILL`）；但 Oronix 的 **Wayland + Turnip Vulkan + Mesa Zink 硬件显卡通路** 依然完整保留。
+
+- **Important — NOT automatic for games yet / 注意：游戏目前不会自动切回显卡，需手动配置启动选项**：
+  - Child processes launched by Steam inherit Steam's X11 + `softpipe` + Steam library paths unless restored.
+  - Before applying X11 overrides, `oronix-steam-arm64` snapshots Oronix's original Wayland/GPU environment into `ORONIX_ORIG_*`. Use the bundled **`oronix-gpu-run`** helper in each game's **Steam Properties → Launch Options** (游戏右键 → 属性 → 启动选项) to restore Turnip + Zink + Wayland hardware acceleration:
+
+  ```bash
+  # Native Linux games (restores Wayland + Turnip/Zink + original NIX_LD_LIBRARY_PATH)
+  # 原生 Linux 游戏（恢复 Wayland + Turnip/Zink 与原始 NIX_LD_LIBRARY_PATH）：
+  oronix-gpu-run %command%
+
+  # Force pure Wayland by also unsetting DISPLAY (recommended for Wine/Proton winewayland.drv or X11-preferring engines)
+  # 强制纯 Wayland 并清除 DISPLAY（推荐用于 Wine/Proton 的 winewayland.drv 或优先选 X11 的引擎）：
+  oronix-gpu-run --no-x11 %command%
+
+  # Keep Steam's NIX_LD_LIBRARY_PATH if a native game depends on bundled Steam libraries
+  # 若某原生游戏依赖 Steam 自带库，可保留 Steam 的 NIX_LD_LIBRARY_PATH：
+  oronix-gpu-run --keep-steam-libs %command%
+
+  # Inspect the restored GPU environment without launching a game / 查看还原后的显卡环境变量：
+  oronix-gpu-run --print-env
+  ```
+
+  - For Windows games via custom Steam Play compatibility tools (`~/.local/share/Steam/compatibilitytools.d/`), wrap the compatibility tool entry script with `oronix-gpu-run --no-x11` (or restore `ORONIX_ORIG_*` + `unset DISPLAY`) so all Windows games automatically use `winewayland.drv` + Turnip/DXVK/VKD3D/Zink without per-game launch options.
+
+### Prerequisites & Notes / 运行前提与说明
+
+- Requires a **4 KiB page** ARM64 kernel with **ARMv8.1 LSE (`atomics`)** and an Oronix build whose `janux` runtime provides passive `set_robust_list`/`get_robust_list` fallback for Android Zygote seccomp.
+- Steam hardcodes `/usr/bin/lsof` before `PATH`; `oronix-steam-arm64` automatically replaces Oronix's Stage-0 BusyBox `/usr/bin/lsof` symlink with real `lsof` on setup/launch (check with `oronix-steam-arm64 doctor`).
 
 ## Binary Cache / 二进制缓存
 

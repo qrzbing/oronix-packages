@@ -70,6 +70,12 @@ class TestSteamArm64Nix(unittest.TestCase):
         _make_executable(wrapper, script_text)
         return wrapper, fake_lsof
 
+    def _render_gpu_run(self, tmp: Path) -> Path:
+        script_text = _extract_shell_script(self.nix_src, "oronixGpuRun", {})
+        gpu_run = tmp / "oronix-gpu-run"
+        _make_executable(gpu_run, script_text)
+        return gpu_run
+
     def test_package_lists_and_lib_precedence(self) -> None:
         libs_block = re.search(r"steamArm64Libs\s*=\s*pkgs\.buildEnv\s*\{(.*?)\n  \};", self.nix_src, re.S)
         self.assertIsNotNone(libs_block)
@@ -92,10 +98,13 @@ class TestSteamArm64Nix(unittest.TestCase):
 
     def test_rendered_script_syntax(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            wrapper, _ = self._render_wrapper(Path(td))
-            self.assertNotIn("''${", wrapper.read_text(encoding="utf-8"))
-            subprocess.run(["sh", "-n", str(wrapper)], check=True)
-            subprocess.run(["bash", "-n", str(wrapper)], check=True)
+            tmp = Path(td)
+            wrapper, _ = self._render_wrapper(tmp)
+            gpu_run = self._render_gpu_run(tmp)
+            for script in (wrapper, gpu_run):
+                self.assertNotIn("''${", script.read_text(encoding="utf-8"))
+                subprocess.run(["sh", "-n", str(script)], check=True)
+                subprocess.run(["bash", "-n", str(script)], check=True)
 
     def test_gallium_driver_pulse_lsof_and_rc42_restart(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -252,6 +261,127 @@ exit 0
 
             self.assertEqual(os.readlink(usr_bin_lsof), str(fake_lsof))
             self.assertIn("not writable", res.stderr)
+
+    def test_x11_ui_overrides_and_oronix_gpu_run_roundtrip(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            wrapper, _ = self._render_wrapper(tmp)
+            gpu_run = self._render_gpu_run(tmp)
+            home = tmp / "home"
+            steam_root = home / ".local" / "share" / "Steam"
+            lsof_root = tmp / "rootfs"
+
+            ui_dump = tmp / "ui-env"
+            game_dump = tmp / "game-env"
+            game_nox11_dump = tmp / "game-nox11-env"
+            game_keep_dump = tmp / "game-keep-env"
+
+            # Fake steam binary: dumps its own (X11 UI) env, then simulates launching child games via oronix-gpu-run.
+            fake_steam = steam_root / "steamrtarm64" / "steam"
+            _make_executable(
+                fake_steam,
+                f"""#!/bin/sh
+{{
+  printf 'DISPLAY=%s\\n' "${{DISPLAY:-}}"
+  printf 'WAYLAND_DISPLAY=%s\\n' "${{WAYLAND_DISPLAY:-}}"
+  printf 'SDL_VIDEODRIVER=%s\\n' "${{SDL_VIDEODRIVER:-}}"
+  printf 'SDL_VIDEO_DRIVER=%s\\n' "${{SDL_VIDEO_DRIVER:-}}"
+  printf 'GDK_BACKEND=%s\\n' "${{GDK_BACKEND:-}}"
+  printf 'GALLIUM_DRIVER=%s\\n' "${{GALLIUM_DRIVER:-}}"
+  printf 'MESA_LOADER_DRIVER_OVERRIDE=%s\\n' "${{MESA_LOADER_DRIVER_OVERRIDE:-}}"
+  printf 'VK_ICD_FILENAMES=%s\\n' "${{VK_ICD_FILENAMES:-}}"
+  printf 'LD_PRELOAD=%s\\n' "${{LD_PRELOAD:-}}"
+  printf 'ORONIX_STEAM_ORIG_CAPTURED=%s\\n' "${{ORONIX_STEAM_ORIG_CAPTURED:-}}"
+  printf 'ORONIX_ORIG_WAYLAND_DISPLAY=%s\\n' "${{ORONIX_ORIG_WAYLAND_DISPLAY:-}}"
+  printf 'ORONIX_ORIG_GALLIUM_DRIVER=%s\\n' "${{ORONIX_ORIG_GALLIUM_DRIVER:-}}"
+  printf 'ORONIX_ORIG_MESA_LOADER_DRIVER_OVERRIDE=%s\\n' "${{ORONIX_ORIG_MESA_LOADER_DRIVER_OVERRIDE:-}}"
+  printf 'ORONIX_ORIG_NIX_LD_LIBRARY_PATH=%s\\n' "${{ORONIX_ORIG_NIX_LD_LIBRARY_PATH:-}}"
+}} > "{ui_dump}"
+
+"{gpu_run}" --print-env > "{game_dump}"
+"{gpu_run}" --no-x11 --print-env > "{game_nox11_dump}"
+"{gpu_run}" --keep-steam-libs --print-env > "{game_keep_dump}"
+exit 0
+""",
+            )
+
+            # Simulate launching from an Oronix Wayland terminal (e.g. kitty) with Zink + Wayland env.
+            kitty_env = {
+                "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                "HOME": str(home),
+                "DISPLAY": ":0",
+                "WAYLAND_DISPLAY": "wayland-0",
+                "SDL_VIDEODRIVER": "wayland",
+                "SDL_VIDEO_DRIVER": "wayland",
+                "GDK_BACKEND": "wayland",
+                "GALLIUM_DRIVER": "zink",
+                "MESA_LOADER_DRIVER_OVERRIDE": "zink",
+                "GIO_EXTRA_MODULES": "/nix/store/orig-gio",
+                "VK_ICD_FILENAMES": "/run/opengl-driver/share/vulkan/icd.d/freedreno_icd.aarch64.json",
+                "LD_PRELOAD": "/usr/lib/zink_kopper.so",
+                "NIX_LD_LIBRARY_PATH": "/run/opengl-driver/lib:/orig/nix-ld",
+                "ORONIX_STEAM_ROOT": str(steam_root),
+                "ORONIX_STEAM_LSOF_ROOT": str(lsof_root),
+            }
+            subprocess.run([str(wrapper)], env=kitty_env, capture_output=True, text=True, check=True)
+
+            def parse_dump(path: Path) -> dict[str, str]:
+                return dict(
+                    line.split("=", 1) for line in path.read_text(encoding="utf-8").splitlines() if "=" in line
+                )
+
+            ui = parse_dump(ui_dump)
+            self.assertEqual(ui["DISPLAY"], ":0")
+            self.assertEqual(ui["WAYLAND_DISPLAY"], "wayland-0")
+            self.assertEqual(ui["SDL_VIDEODRIVER"], "x11")
+            self.assertEqual(ui["SDL_VIDEO_DRIVER"], "x11")
+            self.assertEqual(ui["GDK_BACKEND"], "x11")
+            self.assertEqual(ui["GALLIUM_DRIVER"], "softpipe")
+            self.assertEqual(ui["MESA_LOADER_DRIVER_OVERRIDE"], "")
+            self.assertEqual(ui["VK_ICD_FILENAMES"], kitty_env["VK_ICD_FILENAMES"])
+            self.assertEqual(ui["LD_PRELOAD"], "/usr/lib/zink_kopper.so")
+            self.assertEqual(ui["ORONIX_STEAM_ORIG_CAPTURED"], "1")
+            self.assertEqual(ui["ORONIX_ORIG_GALLIUM_DRIVER"], "zink")
+            self.assertEqual(ui["ORONIX_ORIG_MESA_LOADER_DRIVER_OVERRIDE"], "zink")
+            self.assertEqual(ui["ORONIX_ORIG_NIX_LD_LIBRARY_PATH"], "/run/opengl-driver/lib:/orig/nix-ld")
+
+            game = parse_dump(game_dump)
+            self.assertEqual(game["DISPLAY"], ":0")
+            self.assertEqual(game["WAYLAND_DISPLAY"], "wayland-0")
+            self.assertEqual(game["XDG_SESSION_TYPE"], "wayland")
+            self.assertEqual(game["SDL_VIDEODRIVER"], "wayland")
+            self.assertEqual(game["SDL_VIDEO_DRIVER"], "wayland")
+            self.assertEqual(game["GDK_BACKEND"], "wayland")
+            self.assertEqual(game["MESA_LOADER_DRIVER_OVERRIDE"], "zink")
+            self.assertEqual(game["GALLIUM_DRIVER"], "zink")
+            self.assertEqual(game["VK_ICD_FILENAMES"], kitty_env["VK_ICD_FILENAMES"])
+            self.assertEqual(game["LD_PRELOAD"], "/usr/lib/zink_kopper.so")
+            self.assertEqual(game["NIX_LD_LIBRARY_PATH"], "/run/opengl-driver/lib:/orig/nix-ld")
+
+            game_nox11 = parse_dump(game_nox11_dump)
+            self.assertEqual(game_nox11["DISPLAY"], "")
+            self.assertEqual(game_nox11["WAYLAND_DISPLAY"], "wayland-0")
+            self.assertEqual(game_nox11["GALLIUM_DRIVER"], "zink")
+
+            game_keep = parse_dump(game_keep_dump)
+            self.assertIn("steamrtarm64", game_keep["NIX_LD_LIBRARY_PATH"])
+
+            # Verify oronix-gpu-run also executes commands directly and unsets Steam NIX_LD_LIBRARY_PATH when orig was empty.
+            res = subprocess.run(
+                [str(gpu_run), "--no-x11", "/bin/sh", "-c", 'printf "%s|%s|%s" "${DISPLAY:-}" "${GALLIUM_DRIVER:-}" "${NIX_LD_LIBRARY_PATH:-}"'],
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "DISPLAY": ":0",
+                    "GALLIUM_DRIVER": "softpipe",
+                    "NIX_LD_LIBRARY_PATH": "/tmp/steam/steamrtarm64:/tmp/compat",
+                    "ORONIX_STEAM_ORIG_CAPTURED": "1",
+                    "ORONIX_ORIG_NIX_LD_LIBRARY_PATH": "",
+                },
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertEqual(res.stdout, "|zink|")
 
 
 if __name__ == "__main__":
