@@ -1,0 +1,63 @@
+name: Update Turnip driver catalog
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: update-drivers
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  update-drivers:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Update drivers/drivers.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/update_drivers.py
+
+      - name: Check for catalog changes
+        id: diff
+        run: |
+          if git diff --quiet -- drivers/drivers.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No changes in drivers/drivers.json."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff --stat -- drivers/drivers.json
+          fi
+
+      - name: Run Python unit tests
+        run: |
+          python3 -m unittest discover -s tests -v
+
+      - name: Validate Nix flake and catalog cross-references
+        run: |
+          python3 scripts/check_catalog_flake.py
+          nix flake show --all-systems
+
+      - name: Commit and push updated catalog
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          latest_tag="$(python3 -c 'import json; d=json.load(open("drivers/drivers.json")); print(d["releases"][0]["tag"] if d.get("releases") else "unknown")')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add drivers/drivers.json
+          git commit -m "chore(drivers): update Turnip catalog to ${latest_tag}"
+          git push

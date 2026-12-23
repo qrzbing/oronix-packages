@@ -1,0 +1,126 @@
+name: CI & ARM64 Cachix
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-cachix-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify-x86_64:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Run Python unit tests
+        run: |
+          python3 -m unittest discover -s tests -v
+
+      - name: Cross-validate JSON catalogs against Nix flake
+        run: |
+          python3 scripts/check_catalog_flake.py
+
+      - name: Run nix flake check (x86_64-linux)
+        run: |
+          nix flake check
+
+      - name: Evaluate all package derivations on x86_64-linux and aarch64-linux
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, sys
+
+          info = json.loads(
+              subprocess.check_output(["nix", "flake", "show", "--all-systems", "--json"], text=True)
+          )
+          for system in ("x86_64-linux", "aarch64-linux"):
+              attrs = sorted(info["packages"][system].keys())
+              print(f"=== Evaluating {len(attrs)} packages for {system} ===")
+              for attr in attrs:
+                  ref = f".#packages.{system}.{attr}.drvPath"
+                  drv = subprocess.check_output(["nix", "eval", "--raw", ref], text=True)
+                  print(f"  {system}.{attr} -> {drv}")
+          PY
+
+  build-arm64-cachix:
+    needs: verify-x86_64
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Set up Cachix (honkai)
+        uses: cachix/cachix-action@v18
+        with:
+          name: honkai
+          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
+          skipPush: true
+
+      - name: Run nix flake check (aarch64-linux)
+        run: |
+          nix flake check
+
+      - name: Build lightweight Oronix derivations and push to honkai Cachix
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          mapfile -t turnip_attrs < <(python3 - <<'PY'
+          import json
+          d = json.load(open("drivers/drivers.json", encoding="utf-8"))
+          for entry in d.get("latest", {}).values():
+              if entry.get("guest") is not None:
+                  print(entry["flakeAttr"])
+          PY
+          )
+
+          # Build ONLY lightweight Oronix derivations (never push large upstream packages
+          # like blender/krita/vscodium/llama-cpp-vulkan that already live on cache.nixos.org).
+          attrs=(
+            fonts-conf
+            gpu-tools
+            ai-tools
+            box64-wine
+            "${turnip_attrs[@]}"
+          )
+
+          refs=()
+          for attr in "${attrs[@]}"; do
+            refs+=(".#packages.aarch64-linux.${attr}")
+          done
+
+          echo "Building: ${refs[*]}"
+          mapfile -t outs < <(nix build --no-link --print-out-paths "${refs[@]}")
+          printf 'Built:\n'
+          printf '  %s\n' "${outs[@]}"
+
+          if [ "${GITHUB_EVENT_NAME}" != "pull_request" ] \
+            && [ "${GITHUB_REF}" = "refs/heads/master" ] \
+            && [ -n "${CACHIX_AUTH_TOKEN:-}" ]; then
+            echo "Pushing ${#outs[@]} outputs to honkai Cachix..."
+            cachix push honkai "${outs[@]}"
+          else
+            echo "Skipping Cachix push (branch=${GITHUB_REF}, event=${GITHUB_EVENT_NAME}, token_set=$([ -n "${CACHIX_AUTH_TOKEN:-}" ] && echo yes || echo no))."
+          fi
