@@ -49,6 +49,8 @@ let
         mesa
         libgbm
         libdrm
+        libva
+        libvdpau
         vulkan-loader
         wayland
         libxkbcommon
