@@ -1,0 +1,123 @@
+{
+  pkgs,
+  lib,
+  system,
+  gpu-tools,
+  ai-tools,
+  box64-wine ? null,
+}:
+
+let
+  commonPlatforms = [
+    "aarch64-linux"
+    "x86_64-linux"
+  ];
+in
+{
+  preset-kde = pkgs.buildEnv {
+    name = "oronix-preset-kde";
+    ignoreCollisions = true;
+    paths = with pkgs; [
+      kdePackages.dolphin
+      kdePackages.kde-cli-tools
+      shared-mime-info
+      kdePackages.kio-extras
+      kdePackages.breeze-icons
+    ];
+    meta = {
+      description = "Oronix KDE File Manager Suite preset (Dolphin, KIO plugins, MIME database, Breeze icons)";
+      platforms = commonPlatforms;
+    };
+  };
+
+  preset-gpu-benchmark = pkgs.buildEnv {
+    name = "oronix-preset-gpu-benchmark";
+    ignoreCollisions = true;
+    paths = with pkgs; [
+      vkmark
+      glmark2
+      mesa-demos
+      vulkan-tools
+      gpu-tools
+    ];
+    meta = {
+      description = "Oronix GPU Benchmark Demo preset (vkmark, glmark2, mesa-demos, vulkan-tools, oronix-gpu-info)";
+      platforms = commonPlatforms;
+    };
+  };
+
+  preset-creative = pkgs.buildEnv {
+    name = "oronix-preset-creative";
+    ignoreCollisions = true;
+    paths = with pkgs; [
+      blender
+      krita
+      kdePackages.breeze-icons
+    ];
+    meta = {
+      description = "Oronix Blender + Krita Creative Suite preset";
+      platforms = commonPlatforms;
+    };
+  };
+
+  preset-dev = pkgs.buildEnv {
+    name = "oronix-preset-dev";
+    ignoreCollisions = true;
+    paths = with pkgs; [
+      vscodium
+      zed-editor
+      git
+      ripgrep
+      fd
+      foot
+    ];
+    meta = {
+      description = "Oronix VSCodium + Zed Dev Workspace preset";
+      platforms = commonPlatforms;
+    };
+  };
+
+  preset-vulkan-ai = pkgs.buildEnv {
+    name = "oronix-preset-vulkan-ai";
+    ignoreCollisions = true;
+    paths = with pkgs; [
+      llama-cpp-vulkan
+      vulkan-tools
+      curl
+      ai-tools
+    ];
+    meta = {
+      description = "Oronix Local Vulkan AI preset (llama.cpp Vulkan, vulkan-tools, curl, oronix-ai-devices, oronix-llama-webui)";
+      platforms = commonPlatforms;
+    };
+  };
+
+  preset-office-fonts = pkgs.buildEnv {
+    name = "oronix-preset-office-fonts";
+    ignoreCollisions = true;
+    paths = with pkgs; [
+      carlito
+      caladea
+      liberation_ttf
+      dejavu_fonts
+    ];
+    meta = {
+      description = "Oronix metric-compatible Office Latin fonts bundle (Carlito, Caladea, Liberation, DejaVu)";
+      platforms = commonPlatforms;
+    };
+  };
+}
+// lib.optionalAttrs (system == "aarch64-linux") {
+  preset-box64-wine = pkgs.buildEnv {
+    name = "oronix-preset-box64-wine";
+    ignoreCollisions = true;
+    paths = [
+      box64-wine
+      pkgs.dejavu_fonts
+    ];
+    meta = {
+      description = "Oronix Windows Apps (Box64 + Wine + DXVK) preset for ARM64";
+      platforms = [ "aarch64-linux" ];
+    };
+  };
+}
