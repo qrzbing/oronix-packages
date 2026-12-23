@@ -25,6 +25,7 @@ let
         libffi
         libcap
         libxcrypt
+        libssh2
         pciutils
         glib
         gdk-pixbuf
@@ -95,6 +96,8 @@ let
         gawk
         gnugrep
         gnused
+        lsof
+        pciutils
         procps
         unzip
         util-linux
@@ -106,6 +109,7 @@ let
   caCertFile = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
   x11LocaleDir = "${pkgs.libx11}/share/X11/locale";
   vulkanLoaderLib = "${lib.getLib pkgs.vulkan-loader}/lib";
+  lsofBin = "${lib.getBin pkgs.lsof}/bin/lsof";
 
   oronixSteamArm64 = pkgs.writeShellScriptBin "oronix-steam-arm64" ''
     set -eu
@@ -113,6 +117,7 @@ let
     TOOLS_BIN="${steamArm64Tools}/bin"
     LIBS_DIR="${steamArm64Libs}/lib"
     VULKAN_LIB="${vulkanLoaderLib}"
+    LSOF_BIN="${lsofBin}"
     CA_CERT="${caCertFile}"
     X11_LOCALE="${x11LocaleDir}"
     CDN_LIST="https://client-update.steamstatic.com https://client-update.fastly.steamstatic.com https://client-update.akamai.steamstatic.com"
@@ -122,6 +127,7 @@ let
     export CURL_CA_BUNDLE="''${CURL_CA_BUNDLE:-$SSL_CERT_FILE}"
 
     STEAM_ROOT="''${ORONIX_STEAM_ROOT:-''${XDG_DATA_HOME:-$HOME/.local/share}/Steam}"
+    LSOF_ROOT="''${ORONIX_STEAM_LSOF_ROOT:-}"
     COMPAT_DIR="$STEAM_ROOT/.oronix-compat-libs"
     SHIM_DIR="$STEAM_ROOT/.oronix-steamrt-shim"
     STAMP_FILE="$STEAM_ROOT/package/.oronix-arm64-installed"
@@ -209,6 +215,41 @@ done
 exec "$@"
 SHIM_RUN
       chmod 755 "$SHIM_DIR/bin/steam-runtime-check-requirements" "$SHIM_DIR/bin/steam-runtime-launch-client"
+      printf 'autospawn = no\n' > "$SHIM_DIR/pulse-client.conf"
+    }
+
+    # Steam's GetIPCConnectionDetails probes hardcoded lsof paths BEFORE PATH.
+    # Oronix's Alpine Stage-0 rootfs ships /usr/bin/lsof -> /bin/busybox, whose output
+    # breaks WebUITransport PID verification and rejects all steamwebhelper WebSockets.
+    ensure_lsof() {
+      [ -x "$LSOF_BIN" ] || return 0
+      for _p in \
+        "''${LSOF_ROOT}/usr/sbin/lsof" \
+        "''${LSOF_ROOT}/usr/bin/lsof" \
+        "''${LSOF_ROOT}/sbin/lsof" \
+        "''${LSOF_ROOT}/bin/lsof"; do
+        [ -L "$_p" ] || continue
+        _tgt="$(readlink "$_p" 2>/dev/null || true)"
+        case "$_tgt" in
+          *busybox|/nix/store/*-lsof-*/bin/lsof)
+            if [ "$_tgt" = "$LSOF_BIN" ]; then
+              continue
+            fi
+            _dir="$(dirname "$_p")"
+            if [ -w "$_dir" ]; then
+              _tmp="$_p.oronix-tmp.$$"
+              if ln -sfn "$LSOF_BIN" "$_tmp" && mv -f "$_tmp" "$_p"; then
+                echo "Replaced $_p ($_tgt) -> $LSOF_BIN"
+              else
+                rm -f "$_tmp" 2>/dev/null || true
+                echo "WARNING: Failed to replace $_p ($_tgt) with $LSOF_BIN; Steam WebSocket IPC auth may fail." >&2
+              fi
+            else
+              echo "WARNING: $_p points to $_tgt and $_dir is not writable; Steam WebSocket IPC auth may reject connections." >&2
+            fi
+            ;;
+        esac
+      done
     }
 
     normalize_backslashes() {
@@ -425,6 +466,7 @@ SHIM_RUN
       chmod -R a+x "$STEAM_ROOT/steamrtarm64" "$STEAM_ROOT/linuxarm64" 2>/dev/null || true
       ensure_links
       ensure_steamrt_shim
+      ensure_lsof
 
       case "$_channel" in
         steamdeck_*|publicbeta) printf '%s\n' "$_channel" > "$STEAM_ROOT/package/beta" ;;
@@ -455,6 +497,37 @@ SHIM_RUN
       grep -E '^(MemTotal|MemAvailable):' /proc/meminfo 2>/dev/null || true
       df -h "$STEAM_ROOT" "$HOME" /mnt/sdcard 2>/dev/null || true
       echo "Gamepads:   $(ls /dev/input/event* 2>/dev/null | wc -l | tr -d ' ') event device(s)"
+
+      _lsof_hit=""
+      for _p in \
+        "''${LSOF_ROOT}/usr/sbin/lsof" \
+        "''${LSOF_ROOT}/usr/bin/lsof" \
+        "''${LSOF_ROOT}/sbin/lsof" \
+        "''${LSOF_ROOT}/bin/lsof"; do
+        if [ -x "$_p" ] || [ -L "$_p" ]; then
+          _lsof_hit="$_p"
+          break
+        fi
+      done
+      if [ -n "$_lsof_hit" ]; then
+        _lsof_tgt="$(readlink -f "$_lsof_hit" 2>/dev/null || readlink "$_lsof_hit" 2>/dev/null || printf '%s' "$_lsof_hit")"
+        case "$_lsof_tgt" in
+          *busybox)
+            echo "ERROR: lsof ($_lsof_hit -> $_lsof_tgt) points to BusyBox; Steam WebSocket IPC auth will fail! Run 'oronix-steam-arm64 setup' or launch once to replace it."
+            ;;
+          *)
+            if [ -x "$_lsof_hit" ]; then
+              echo "OK: lsof ($_lsof_hit -> $_lsof_tgt)"
+            else
+              echo "ERROR: lsof ($_lsof_hit -> $_lsof_tgt) is broken or not executable."
+            fi
+            ;;
+        esac
+      elif _lsof_path="$(command -v lsof 2>/dev/null || true)" && [ -n "$_lsof_path" ]; then
+        echo "OK: lsof (PATH: $_lsof_path)"
+      else
+        echo "ERROR: lsof not found."
+      fi
 
       if [ -x "$STEAM_ROOT/steamrtarm64/steam" ]; then
         _lpath="$(build_lib_path)"
@@ -535,6 +608,7 @@ SHIM_RUN
     ensure_links
     link_compat_gtk2
     ensure_steamrt_shim
+    ensure_lsof
 
     # Resolve Oronix xwayland-satellite DISPLAY when launched from a terminal shell.
     if [ -z "''${DISPLAY:-}" ]; then
@@ -552,8 +626,17 @@ SHIM_RUN
       export DISPLAY=":0"
     fi
 
-    # X11 client on Oronix shm Xwayland: clear Wayland-only Zink overrides.
-    unset MESA_LOADER_DRIVER_OVERRIDE GALLIUM_DRIVER GIO_EXTRA_MODULES
+    # X11 client on Oronix shm Xwayland: clear Wayland-only Zink overrides, and default to
+    # softpipe instead of llvmpipe (LLVM 21 JIT emits SVE SIGILL on Armv9 cores without kernel SVE).
+    unset MESA_LOADER_DRIVER_OVERRIDE GIO_EXTRA_MODULES
+    case "''${GALLIUM_DRIVER:-}" in
+      ""|zink) export GALLIUM_DRIVER=softpipe ;;
+    esac
+
+    # Avoid libpulse autospawn fork storms when running outside a PulseAudio session.
+    if [ -z "''${PULSE_SERVER:-}" ] && [ -z "''${PULSE_CLIENTCONFIG:-}" ]; then
+      export PULSE_CLIENTCONFIG="$SHIM_DIR/pulse-client.conf"
+    fi
 
     export NIX_LD_LIBRARY_PATH="$(build_lib_path)"
     export STEAM_RUNTIME="''${STEAM_RUNTIME:-0}"
@@ -620,6 +703,7 @@ SHIM_RUN
       ensure_links
       link_compat_gtk2
       ensure_steamrt_shim
+      ensure_lsof
     done
   '';
 
