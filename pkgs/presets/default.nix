@@ -15,6 +15,23 @@ let
   ];
 in
 {
+  preset-starter = pkgs.buildEnv {
+    name = "oronix-preset-starter";
+    ignoreCollisions = true;
+    paths = with pkgs; [
+      kitty
+      fastfetch
+      htop
+      pdfarranger
+      gnome-text-editor
+      vulkan-tools
+    ];
+    meta = {
+      description = "Oronix Starter Desktop preset (Kitty, PDF Arranger, GNOME Text Editor, fastfetch, htop, vulkan-tools)";
+      platforms = commonPlatforms;
+    };
+  };
+
   preset-kde = pkgs.buildEnv {
     name = "oronix-preset-kde";
     ignoreCollisions = true;

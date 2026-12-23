@@ -12,6 +12,7 @@ Oronix 官方外部 Nix Flake 与静态元数据目录仓库，提供零编译�
 - **Single source of truth / 单一事实来源**:
   - `drivers/drivers.json` — Daily-updated static Turnip catalog (`The412Banner/Banners-Turnip` host + guest assets, SHA-256 digests, variant fallback orders, and Adreno/SoC recommendation rules). `pkgs/turnip/default.nix` reads this file directly.
   - `templates/index.json` — Static catalog of official Oronix instance presets with bilingual (`en` / `zh-CN`) metadata, portable instance settings, and thin CLI launchers.
+  - `store/index.json` & `store/featured.json` — Prebuilt lightweight flake package index (`NixStoreLogic.trimPackagesJson` compatible) and curated bilingual store showcase catalog.
   - `pkgs/` — Modular Nix derivations exported via `packages`, `overlays.default`, and `checks`.
 
 ## Exported Packages / 导出包列表
@@ -23,6 +24,7 @@ Oronix 官方外部 Nix Flake 与静态元数据目录仓库，提供零编译�
 | `fonts-conf` | Oronix fontconfig XML (Android font filtering, Office metric fallbacks, Latin + CJK SC priority) |
 | `gpu-tools` | `oronix-gpu-info` Vulkan & Wayland EGL inspection script |
 | `ai-tools` | `oronix-ai-devices` & `oronix-llama-webui` local Vulkan AI helper scripts |
+| `preset-starter` | `kitty`, `fastfetch`, `htop`, `pdfarranger`, `gnome-text-editor`, `vulkan-tools` |
 | `preset-kde` | Dolphin, `kde-cli-tools`, `shared-mime-info`, `kio-extras`, `breeze-icons` |
 | `preset-gpu-benchmark` | `vkmark`, `glmark2`, `mesa-demos`, `vulkan-tools`, `gpu-tools` |
 | `preset-creative` | `blender`, `krita`, `breeze-icons` |

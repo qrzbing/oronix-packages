@@ -3,6 +3,54 @@
   "flakeRepo": "github:qrzbing/oronix-packages",
   "presets": [
     {
+      "id": "starter-desktop",
+      "name": {
+        "en": "Starter Desktop",
+        "zh-CN": "桌面入门套件"
+      },
+      "description": {
+        "en": "Lightweight all-FOSS starter bundle with Kitty GPU terminal, PDF Arranger, GNOME Text Editor, htop/fastfetch, and a one-tap vkcube Vulkan test.",
+        "zh-CN": "轻量全开源入门套件，预装 Kitty GPU 终端、PDF Arranger、GNOME 文本编辑器、htop/fastfetch 与一键 vkcube Vulkan 3D 测试。"
+      },
+      "suggestedName": "Starter",
+      "sizeTier": "light",
+      "systems": [
+        "aarch64-linux",
+        "x86_64-linux"
+      ],
+      "flakeAttr": "preset-starter",
+      "packages": [
+        {
+          "sourceId": "oronix-packages",
+          "attr": "preset-starter"
+        }
+      ],
+      "instance": {
+        "zink": true
+      },
+      "appOverrides": {},
+      "customApps": [
+        {
+          "key": "builtin:starter-info",
+          "name": "System Info (fastfetch)",
+          "exec": "fastfetch --logo-type small",
+          "terminal": true
+        },
+        {
+          "key": "builtin:starter-htop",
+          "name": "System Monitor (htop)",
+          "exec": "htop",
+          "terminal": true
+        },
+        {
+          "key": "builtin:starter-vkcube",
+          "name": "3D GPU Test (vkcube)",
+          "exec": "vkcube-wayland",
+          "terminal": false
+        }
+      ]
+    },
+    {
       "id": "kde-desktop",
       "name": {
         "en": "KDE File Manager Suite",
@@ -13,6 +61,7 @@
         "zh-CN": "预装 Dolphin 文件管理器及默认应用关联、MIME 数据库、缩略图/协议扩展与 Breeze 图标，开箱即用。"
       },
       "suggestedName": "KDE Desktop",
+      "sizeTier": "medium",
       "systems": [
         "aarch64-linux",
         "x86_64-linux"
@@ -39,6 +88,7 @@
         "zh-CN": "预装 vkmark、glmark2、mesa-demos 与 vulkan-tools，默认开启 Zink 并附带 Vulkan/EGL 检测与 1080p 基准测试一键入口。"
       },
       "suggestedName": "GPU Demo",
+      "sizeTier": "light",
       "systems": [
         "aarch64-linux",
         "x86_64-linux"
@@ -92,6 +142,7 @@
         "zh-CN": "预装 Blender、Krita 与 Breeze 图标，默认开启 Zink 加速并为触控/手写笔预设横屏与禁用自动弹键盘。"
       },
       "suggestedName": "Creative",
+      "sizeTier": "large",
       "systems": [
         "aarch64-linux",
         "x86_64-linux"
@@ -129,6 +180,7 @@
         "zh-CN": "预装 VSCodium、Zed 编辑器、Git、ripgrep、fd 与 foot 终端，预设普通用户 dev、Zink 加速与浏览器/Electron 沙盒兼容。"
       },
       "suggestedName": "Dev",
+      "sizeTier": "large",
       "systems": [
         "aarch64-linux",
         "x86_64-linux"
@@ -160,6 +212,7 @@
         "zh-CN": "预装 llama.cpp (Vulkan)、vulkan-tools 与 curl，默认开启 Zink 并附带一键 Vulkan AI 设备检测与 Llama.cpp WebUI 启动入口。"
       },
       "suggestedName": "Vulkan AI",
+      "sizeTier": "medium",
       "systems": [
         "aarch64-linux",
         "x86_64-linux"
@@ -201,6 +254,7 @@
         "zh-CN": "预装 WPS Office 365（来自内置 qrzbing/nur-packages）与 Office 度量兼容字体（Carlito、Caladea、Liberation、DejaVu），预设普通用户 office、沙盒兼容并隐藏诊断工具入口。"
       },
       "suggestedName": "WPS Office",
+      "sizeTier": "large",
       "systems": [
         "aarch64-linux",
         "x86_64-linux"
@@ -249,6 +303,7 @@
         "zh-CN": "实验性 ARM64 预设。预装 Box64 0.4.4、x86_64 Wine 11.0 WoW64（winewayland.drv）、DXVK 3.1.1（64 位与 32 位）与 DejaVu 字体，预设普通用户 wine、Zink/Turnip 加速及 .exe 启动、Wine 设置、文件管理与 DXVK 工具。"
       },
       "suggestedName": "Windows (Box64)",
+      "sizeTier": "large",
       "systems": [
         "aarch64-linux"
       ],

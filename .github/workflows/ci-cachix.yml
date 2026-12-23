@@ -35,6 +35,7 @@ jobs:
       - name: Cross-validate JSON catalogs against Nix flake
         run: |
           python3 scripts/check_catalog_flake.py
+          python3 scripts/generate_store_index.py --check
 
       - name: Run nix flake check (x86_64-linux)
         run: |

@@ -26,21 +26,22 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
-      - name: Update drivers/drivers.json
+      - name: Update drivers/drivers.json and store/index.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 scripts/update_drivers.py
+          python3 scripts/generate_store_index.py
 
       - name: Check for catalog changes
         id: diff
         run: |
-          if git diff --quiet -- drivers/drivers.json; then
+          if git diff --quiet -- drivers/drivers.json store/index.json; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No changes in drivers/drivers.json."
+            echo "No changes in drivers/drivers.json or store/index.json."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            git diff --stat -- drivers/drivers.json
+            git diff --stat -- drivers/drivers.json store/index.json
           fi
 
       - name: Run Python unit tests
@@ -58,6 +59,6 @@ jobs:
           latest_tag="$(python3 -c 'import json; d=json.load(open("drivers/drivers.json")); print(d["releases"][0]["tag"] if d.get("releases") else "unknown")')"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add drivers/drivers.json
+          git add drivers/drivers.json store/index.json
           git commit -m "chore(drivers): update Turnip catalog to ${latest_tag}"
           git push
