@@ -18,6 +18,7 @@ let
         stdenv.cc.cc
         zlib
         zstd
+        brotli
         bzip2
         xz
         expat
@@ -69,13 +70,14 @@ let
         libxscrnsaver
         libxshmfence
         libxkbfile
+        libsm
+        libice
         # Audio & Input
         libpulseaudio
         pipewire
         openal
         alsa-lib
         sdl2-compat
-        sdl3
       ]
     );
   };
@@ -103,12 +105,14 @@ let
 
   caCertFile = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
   x11LocaleDir = "${pkgs.libx11}/share/X11/locale";
+  vulkanLoaderLib = "${lib.getLib pkgs.vulkan-loader}/lib";
 
   oronixSteamArm64 = pkgs.writeShellScriptBin "oronix-steam-arm64" ''
     set -eu
 
     TOOLS_BIN="${steamArm64Tools}/bin"
     LIBS_DIR="${steamArm64Libs}/lib"
+    VULKAN_LIB="${vulkanLoaderLib}"
     CA_CERT="${caCertFile}"
     X11_LOCALE="${x11LocaleDir}"
     CDN_LIST="https://client-update.steamstatic.com https://client-update.fastly.steamstatic.com https://client-update.akamai.steamstatic.com"
@@ -139,7 +143,10 @@ EOF
     }
 
     build_lib_path() {
-      _p="/run/opengl-driver/lib:$LIBS_DIR:$STEAM_ROOT/steamrtarm64:$STEAM_ROOT/steamrtarm64/panorama:$STEAM_ROOT/steamrtarm64/libs:$COMPAT_DIR"
+      # Keep Turnip + newer Nix vulkan-loader first, then Valve's own steamrtarm64 libs
+      # (libSDL3.so.0 with SDL_TryLockJoysticks, ANGLE libEGL.so/libGLESv2.so, codecs),
+      # then clean Nix aarch64 system libs, and finally GTK2 compat shims at the tail.
+      _p="/run/opengl-driver/lib:$VULKAN_LIB:$STEAM_ROOT/steamrtarm64:$STEAM_ROOT/steamrtarm64/panorama:$STEAM_ROOT/steamrtarm64/libs:$LIBS_DIR:$COMPAT_DIR"
       if [ -n "''${NIX_LD_LIBRARY_PATH:-}" ]; then
         _p="$_p:$NIX_LD_LIBRARY_PATH"
       fi
@@ -452,15 +459,24 @@ SHIM_RUN
       if [ -x "$STEAM_ROOT/steamrtarm64/steam" ]; then
         _lpath="$(build_lib_path)"
         echo
-        echo "--- ldd missing library check ---"
+        echo "--- ldd -r library & symbol check ---"
         for _bin in \
           "$STEAM_ROOT/steamrtarm64/steam" \
           "$STEAM_ROOT/steamrtarm64/steamui.so" \
+          "$STEAM_ROOT/steamrtarm64/vgui2_s.so" \
           "$STEAM_ROOT/steamrtarm64/steamclient.so" \
+          "$STEAM_ROOT/steamrtarm64/steamservice.so" \
+          "$STEAM_ROOT/steamrtarm64/chromehtml.so" \
+          "$STEAM_ROOT/steamrtarm64/friendsui.so" \
+          "$STEAM_ROOT/steamrtarm64/gameoverlayui.so" \
+          "$STEAM_ROOT/steamrtarm64/libaudio.so" \
           "$STEAM_ROOT/steamrtarm64/steamwebhelper" \
-          "$STEAM_ROOT/steamrtarm64/libcef.so"; do
+          "$STEAM_ROOT/steamrtarm64/libcef.so" \
+          "$STEAM_ROOT/steamrtarm64/steamsysinfo" \
+          "$STEAM_ROOT/steamrtarm64/gldriverquery" \
+          "$STEAM_ROOT/steamrtarm64/streaming_client"; do
           [ -f "$_bin" ] || continue
-          _miss="$(LD_LIBRARY_PATH="$_lpath" ldd "$_bin" 2>&1 | grep 'not found' || true)"
+          _miss="$(LD_LIBRARY_PATH="$_lpath" ldd -r "$_bin" 2>&1 | grep -E 'not found|undefined symbol' || true)"
           if [ -z "$_miss" ]; then
             echo "OK:   $(basename "$_bin")"
           else
@@ -586,8 +602,25 @@ SHIM_RUN
       esac
     fi
 
-    echo "Launching native ARM64 Steam (DISPLAY=$DISPLAY, log=$STEAM_ROOT/logs/steamwebhelper.log)..."
-    exec "$STEAM_ROOT/steamrtarm64/steam" "$@"
+    _restarts=0
+    _max_restarts=5
+    while :; do
+      echo "Launching native ARM64 Steam (DISPLAY=$DISPLAY, log=$STEAM_ROOT/logs/steamwebhelper.log)..."
+      _rc=0
+      "$STEAM_ROOT/steamrtarm64/steam" "$@" || _rc=$?
+      if [ "$_rc" -ne 42 ]; then
+        exit "$_rc"
+      fi
+      _restarts=$((_restarts + 1))
+      if [ "$_restarts" -gt "$_max_restarts" ]; then
+        echo "ERROR: Steam requested restart (exit 42) more than $_max_restarts times; aborting loop." >&2
+        exit 42
+      fi
+      echo "Steam exited with code 42 (self-update / restart $_restarts/$_max_restarts); refreshing shims and relaunching..."
+      ensure_links
+      link_compat_gtk2
+      ensure_steamrt_shim
+    done
   '';
 
   oronixSteamcmdArm64 = pkgs.writeShellScriptBin "oronix-steamcmd-arm64" ''
@@ -651,7 +684,7 @@ SHIM_RUN
       echo "Installed native ARM64 steamcmd build $_ver at $CMD_ROOT."
     fi
 
-    export NIX_LD_LIBRARY_PATH="/run/opengl-driver/lib:$LIBS_DIR:$CMD_ROOT/linuxarm64''${NIX_LD_LIBRARY_PATH:+:$NIX_LD_LIBRARY_PATH}"
+    export NIX_LD_LIBRARY_PATH="/run/opengl-driver/lib:${vulkanLoaderLib}:$CMD_ROOT/linuxarm64:$LIBS_DIR''${NIX_LD_LIBRARY_PATH:+:$NIX_LD_LIBRARY_PATH}"
     exec "$CMD_ROOT/linuxarm64/steamcmd" "$@"
   '';
 in
