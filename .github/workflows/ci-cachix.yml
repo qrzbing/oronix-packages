@@ -154,12 +154,11 @@ jobs:
             so="$out/lib/libvulkan_panfrost.so"
             icd="$out/share/vulkan/icd.d/panfrost_icd.aarch64.json"
             marker="$out/share/vulkan/icd.d/.oronix-gpu-driver"
-            legacy="$out/share/vulkan/icd.d/.oronix-turnip"
             echo "=== Verifying PanVK output: $out ==="
             test -f "$so"
             test -f "$icd"
             test -f "$marker"
-            test -f "$legacy"
+            test ! -e "$out/share/vulkan/icd.d/.oronix-turnip"
             test "$(cat "$marker")" = "panfrost_icd.aarch64.json"
             grep -q 'panvk-oronix-' "$icd"
 
