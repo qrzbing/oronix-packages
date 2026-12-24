@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import errno
 import fcntl
 import math
 import os
@@ -22,6 +23,7 @@ from ..schema import (
     STATUS_WARN,
     ProbeResult,
 )
+from .janux_probes import is_oronix_runtime_missing
 
 # --- PulseAudio Native Protocol v21 constants (pabridge_priv.h) ---
 PA_PROTO_VER = 21
@@ -796,6 +798,7 @@ def probe_portal_dbus_chooser(
     dbus_address: str | None = None,
     runtime_dir: str | None = None,
     timeout_sec: float = 2.0,
+    root_prefix: str = "",
 ) -> ProbeResult:
     """#13 Verify D-Bus session bus, org.freedesktop.portal.Desktop, and chooser/xdg-open tools."""
     t0 = time.monotonic()
@@ -885,6 +888,21 @@ def probe_portal_dbus_chooser(
         portal_owned = owned_val == 1
         metrics["portal_owned"] = portal_owned
     except (OSError, EOFError, ValueError, PermissionError, RuntimeError, TimeoutError, struct.error, IndexError) as exc:
+        enoent = isinstance(exc, FileNotFoundError) or (isinstance(exc, OSError) and exc.errno == errno.ENOENT)
+        if enoent and is_oronix_runtime_missing(root_prefix):
+            metrics["oronix_runtime_missing"] = True
+            return ProbeResult(
+                id="portal.dbus_chooser",
+                subsystem="portal",
+                status=STATUS_FAIL,
+                duration_ms=int((time.monotonic() - t0) * 1000),
+                summary="Oronix graphical base missing (dbus-daemon / Portal not started)",
+                detail=f"addr={raw_addr}; runtime=missing; {exc}",
+                remediation_id="runtime_base_missing",
+                remediation_en="Oronix graphical base (/root/.local/state/oronix/runtime) is missing, so D-Bus and Portal cannot start. Open instance menu (⋯) → Update / Repair Graphical Base, then restart.",
+                remediation_zh="当前实例缺少 Oronix 图形底座（/root/.local/state/oronix/runtime），导致 D-Bus 与 Portal 未启动；请在实例详情页点右上角「…」→「更新/修复图形底座」，完成后重启实例。",
+                metrics=metrics,
+            )
         return ProbeResult(
             id="portal.dbus_chooser",
             subsystem="portal",

@@ -957,6 +957,30 @@ class TestDoctorCLI(unittest.TestCase):
         self.assertEqual(rc_bad_probe, 2)
         self.assertIn("Unknown probe", err2.getvalue())
 
+    def test_dynamic_terminal_width_clamps_and_avoids_mobile_wrap(self) -> None:
+        buf = io.StringIO()
+        self.assertEqual(cli.detect_terminal_width(buf, {}), cli.TERMINAL_WIDTH)
+        self.assertEqual(cli.detect_terminal_width(buf, {"COLUMNS": "43"}), 43)
+        self.assertEqual(cli.detect_terminal_width(buf, {"COLUMNS": "120"}), cli.TERMINAL_WIDTH)
+        self.assertEqual(cli.detect_terminal_width(buf, {"COLUMNS": "12"}), cli.MIN_TERMINAL_WIDTH)
+        self.assertEqual(cli.detect_terminal_width(buf, {"COLUMNS": "bad"}), cli.TERMINAL_WIDTH)
+
+        eng = FakeEngineModule(make_sample_report(portal_status="FAIL"))
+        out = io.StringIO()
+        rc = cli.main(
+            ["--cli", "--lang", "zh-CN"],
+            engine_mod=eng,
+            schema_mod=FakeSchemaModule,
+            stdout=out,
+            stderr=io.StringIO(),
+            env={"COLUMNS": "40", "NO_COLOR": "1"},
+        )
+        self.assertEqual(rc, 1)
+        lines = out.getvalue().splitlines()
+        self.assertEqual(lines[0], "=" * 40)
+        for ln in lines:
+            self.assertLessEqual(cli.display_width(ln), 40, f"exceeded 40 cols: {ln!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

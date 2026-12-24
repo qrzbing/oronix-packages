@@ -329,6 +329,39 @@ class TestJanuxProbes(unittest.TestCase):
             self.assertEqual(bad.status, STATUS_FAIL)
             self.assertEqual(bad.remediation_id, "musl_rootfs_residue")
 
+        # Oronix instance missing /root/.local/state/oronix/runtime -> runtime_base_missing
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "etc"), exist_ok=True)
+            os.makedirs(os.path.join(root, "usr", "bin"), exist_ok=True)
+            os.makedirs(os.path.join(root, "root", ".local", "state", "oronix"), exist_ok=True)
+            with open(os.path.join(root, "etc", "os-release"), "w", encoding="utf-8") as fh:
+                fh.write('ID=oronix\nPRETTY_NAME="Oronix Linux"\n')
+            with open(os.path.join(root, "usr", "bin", "ldd"), "w", encoding="utf-8") as fh:
+                fh.write("#!/bin/sh\nexec /lib/ld-musl-aarch64.so.1 --list \"$@\"\n")
+            res_missing = probe_glibc_identity(root_prefix=root)
+            self.assertEqual(res_missing.status, STATUS_FAIL)
+            self.assertEqual(res_missing.remediation_id, "runtime_base_missing")
+            self.assertTrue(res_missing.metrics.get("oronix_runtime_missing"))
+
+            # Portal ENOENT with missing runtime also reports runtime_base_missing
+            portal_missing = probe_portal_dbus_chooser(
+                dbus_address=f"unix:path={os.path.join(root, 'missing-bus')}",
+                runtime_dir=root,
+                root_prefix=root,
+            )
+            self.assertEqual(portal_missing.status, STATUS_FAIL)
+            self.assertEqual(portal_missing.remediation_id, "runtime_base_missing")
+
+            # Once runtime directory exists, missing bus reverts to portal_dbus_down
+            os.makedirs(os.path.join(root, "root", ".local", "state", "oronix", "runtime"), exist_ok=True)
+            portal_down = probe_portal_dbus_chooser(
+                dbus_address=f"unix:path={os.path.join(root, 'missing-bus')}",
+                runtime_dir=root,
+                root_prefix=root,
+            )
+            self.assertEqual(portal_down.status, STATUS_FAIL)
+            self.assertEqual(portal_down.remediation_id, "portal_dbus_down")
+
 
 class TestGpuProbes(unittest.TestCase):
     def test_device_nodes_software_info_and_present(self) -> None:

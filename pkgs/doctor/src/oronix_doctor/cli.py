@@ -20,6 +20,7 @@ from . import i18n
 from .server import _report_to_dict, _resolve_deps, create_server
 
 TERMINAL_WIDTH = 48
+MIN_TERMINAL_WIDTH = 28
 XDG_OPEN_TIMEOUT_SEC = 3.0
 ORONIX_XDG_OPEN = "/run/user/0/bin/xdg-open"
 
@@ -77,6 +78,30 @@ def wrap_columns(
     if buf:
         lines.append(cur_indent + "".join(buf).rstrip())
     return lines
+
+
+def detect_terminal_width(
+    stream: TextIO,
+    env: Mapping[str, str],
+    max_width: int = TERMINAL_WIDTH,
+) -> int:
+    """Return usable terminal column width clamped to [MIN_TERMINAL_WIDTH, max_width]."""
+    raw_cols = (env.get("COLUMNS") or "").strip()
+    if raw_cols:
+        try:
+            cols = int(raw_cols)
+            if cols > 0:
+                return max(MIN_TERMINAL_WIDTH, min(max_width, cols))
+        except ValueError:
+            pass
+    try:
+        if stream.isatty():
+            cols = os.get_terminal_size(stream.fileno()).columns
+            if cols > 0:
+                return max(MIN_TERMINAL_WIDTH, min(max_width, cols))
+    except (AttributeError, OSError, io.UnsupportedOperation, ValueError):
+        pass
+    return max_width
 
 
 def _should_color(stream: TextIO, env: Mapping[str, str]) -> bool:
@@ -316,13 +341,12 @@ def _print_webui_status(
     opened: bool,
     lang: str,
     stdout: TextIO,
+    width: int = TERMINAL_WIDTH,
 ) -> None:
-    if opened:
-        stdout.write(i18n.t_cli("webui_ready", lang) + "\n")
-    else:
-        stdout.write(i18n.t_cli("fallback_line1", lang) + "\n")
-        stdout.write(i18n.t_cli("fallback_line2", lang) + "\n")
-        stdout.write(i18n.t_cli("fallback_line3", lang) + "\n")
+    keys = ("webui_ready",) if opened else ("fallback_line1", "fallback_line2", "fallback_line3")
+    for key in keys:
+        for line in wrap_columns(i18n.t_cli(key, lang), width=width):
+            stdout.write(line + "\n")
     # URL stands alone on its own unindented line for clean copy-paste on mobile terminals.
     stdout.write(url + "\n")
     stdout.flush()
@@ -374,6 +398,7 @@ def main(
 
     lang = args.lang or i18n.detect_lang(environ)
     color = _should_color(out, environ)
+    term_width = detect_terminal_width(out, environ)
     probe_ids = list(dict.fromkeys(args.probes)) if args.probes else None
 
     report = engine.run_probes(profile=args.profile, probe_ids=probe_ids)
@@ -393,7 +418,7 @@ def main(
 
     out.write(
         render_terminal_summary(
-            report, lang=lang, color=color, artifacts=artifacts, env=environ
+            report, lang=lang, color=color, width=term_width, artifacts=artifacts, env=environ
         )
     )
     out.flush()
@@ -423,7 +448,7 @@ def main(
             except (subprocess.TimeoutExpired, TimeoutError, OSError):
                 opened = False
 
-        _print_webui_status(server.url, opened=opened, lang=lang, stdout=out)
+        _print_webui_status(server.url, opened=opened, lang=lang, stdout=out, width=term_width)
 
         while not server.shutdown_event.is_set():
             out.write(i18n.t_cli("prompt", lang))
@@ -444,7 +469,7 @@ def main(
                     report, artifacts = outcome
                     out.write(
                         render_terminal_summary(
-                            report, lang=lang, color=color, artifacts=artifacts, env=environ
+                            report, lang=lang, color=color, width=term_width, artifacts=artifacts, env=environ
                         )
                     )
                 out.flush()

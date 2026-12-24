@@ -693,6 +693,18 @@ def _read_elf_interp(path: str) -> str:
     return ""
 
 
+def is_oronix_runtime_missing(root_prefix: str = "") -> bool:
+    """Return True inside an Oronix Nix rootfs whose pinned graphical runtime base is absent."""
+    def _p(rel: str) -> str:
+        return os.path.join(root_prefix, rel.lstrip("/")) if root_prefix else rel
+
+    state_dir = _p("/root/.local/state/oronix")
+    flake_file = _p("/etc/oronix/flake/flake.nix")
+    if not (os.path.isdir(state_dir) or os.path.isfile(flake_file)):
+        return False
+    return not os.path.isdir(os.path.join(state_dir, "runtime"))
+
+
 def probe_glibc_identity(*, root_prefix: str = "") -> ProbeResult:
     """#5 Check /etc/os-release, absence of /etc/alpine-release, and glibc ldd/linker identity."""
     t0 = time.monotonic()
@@ -760,7 +772,29 @@ def probe_glibc_identity(*, root_prefix: str = "") -> ProbeResult:
     metrics["musl_linkers"] = sorted(set(musl_linkers))
 
     is_musl_interp = "musl" in interp.lower()
+    runtime_missing = is_oronix_runtime_missing(root_prefix)
+    metrics["oronix_runtime_missing"] = runtime_missing
     ms = int((time.monotonic() - t0) * 1000)
+
+    if (
+        ldd_is_musl
+        and runtime_missing
+        and not alpine_exists
+        and not is_musl_interp
+        and os_info.get("ID", "").lower() != "alpine"
+    ):
+        return ProbeResult(
+            id="janux.glibc_identity",
+            subsystem="janux",
+            status=STATUS_FAIL,
+            duration_ms=ms,
+            summary="Oronix graphical base missing (/usr/bin/ldd still uses Stage-0 musl)",
+            detail=f"os={metrics['os_pretty'] or 'unknown'}, interp={interp or 'n/a'}, runtime=missing",
+            remediation_id="runtime_base_missing",
+            remediation_en="Oronix graphical base (/root/.local/state/oronix/runtime) is missing. Open the instance menu (⋯) → Update / Repair Graphical Base, then restart.",
+            remediation_zh="当前实例缺少 Oronix 图形底座（/root/.local/state/oronix/runtime），请在实例详情页点右上角「…」→「更新/修复图形底座」，完成后重启实例。",
+            metrics=metrics,
+        )
 
     if alpine_exists or ldd_is_musl or is_musl_interp or os_info.get("ID", "").lower() == "alpine":
         reasons = []

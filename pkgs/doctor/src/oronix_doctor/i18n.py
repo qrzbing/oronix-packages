@@ -135,6 +135,10 @@ REMEDIATIONS: dict[str, dict[str, str]] = {
         "zh-CN": "文件页可执行权限受限（影响 JIT/Box64），请在 Oronix 设置检查兼容沙盒与 APK 版本。",
         "en": "File PROT_EXEC blocked (impacts JIT/Box64); check sandbox settings and Oronix APK version.",
     },
+    "runtime_base_missing": {
+        "zh-CN": "当前实例缺少 Oronix 图形底座（/root/.local/state/oronix/runtime），请在实例详情页点右上角「…」→「更新/修复图形底座」，完成后重启实例。",
+        "en": "Oronix graphical base (/root/.local/state/oronix/runtime) is missing. Open instance menu (⋯) → Update / Repair Graphical Base, then restart.",
+    },
     "musl_rootfs_residue": {
         "zh-CN": "检测到非 glibc/Alpine 残留文件，请重建或修复当前 Nix 实例根文件系统。",
         "en": "Non-glibc/Alpine artifacts detected; repair or recreate this Nix instance.",
