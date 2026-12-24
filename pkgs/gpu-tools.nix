@@ -1,13 +1,24 @@
 { pkgs, lib }:
 
-let
-  oronixGpuInfo = pkgs.writeShellScriptBin "oronix-gpu-info" ''
+pkgs.runCommand "oronix-gpu-tools"
+  {
+    meta = {
+      description = "Oronix GPU Vulkan & EGL inspection and smoke-test helper scripts";
+      platforms = lib.platforms.linux;
+    };
+  }
+  ''
+    mkdir -p "$out/bin"
+
+    cat > "$out/bin/oronix-gpu-info" <<'ORONIX_GPU_INFO_EOF'
+    #!/bin/sh
     vulkaninfo --summary || true
     echo
     eglinfo -p wayland -B
-  '';
+    ORONIX_GPU_INFO_EOF
 
-  oronixGpuSmoke = pkgs.writeShellScriptBin "oronix-gpu-smoke" ''
+    cat > "$out/bin/oronix-gpu-smoke" <<'ORONIX_GPU_SMOKE_EOF'
+    #!/bin/sh
     set -u
 
     REPORT=0
@@ -286,16 +297,7 @@ let
     fi
 
     run_smoke
-  '';
-in
-pkgs.symlinkJoin {
-  name = "oronix-gpu-tools";
-  paths = [
-    oronixGpuInfo
-    oronixGpuSmoke
-  ];
-  meta = {
-    description = "Oronix GPU Vulkan & EGL inspection and smoke-test helper scripts";
-    platforms = lib.platforms.linux;
-  };
-}
+    ORONIX_GPU_SMOKE_EOF
+
+    chmod +x "$out/bin/oronix-gpu-info" "$out/bin/oronix-gpu-smoke"
+  ''

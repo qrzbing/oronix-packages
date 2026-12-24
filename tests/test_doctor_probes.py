@@ -271,7 +271,11 @@ class TestJanuxProbes(unittest.TestCase):
 
     def test_glibc_identity_real_and_alpine_negative(self) -> None:
         res = probe_glibc_identity()
-        self.assertEqual(res.status, STATUS_PASS, res.detail)
+        if os.path.isfile("/etc/os-release"):
+            self.assertEqual(res.status, STATUS_PASS, res.detail)
+        else:
+            self.assertEqual(res.status, STATUS_WARN, res.detail)
+            self.assertEqual(res.remediation_id, "os_release_missing")
 
         with tempfile.TemporaryDirectory() as root:
             os.makedirs(os.path.join(root, "etc"), exist_ok=True)

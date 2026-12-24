@@ -88,6 +88,14 @@ class TestLiveStoreAndTemplatesCatalogs(unittest.TestCase):
         raw = path.read_bytes()
         self.assertLess(len(raw), gsi.MAX_INDEX_BYTES)
         data = json.loads(raw.decode("utf-8"))
+        self.assertIn("packages.aarch64-linux.doctor", data)
+        self.assertIn("packages.x86_64-linux.doctor", data)
+        self.assertEqual(data["packages.aarch64-linux.doctor"]["pname"], "oronix-doctor")
+        self.assertEqual(data["packages.x86_64-linux.doctor"]["pname"], "oronix-doctor")
+        self.assertEqual(
+            data["packages.aarch64-linux.doctor"]["meta"]["platforms"],
+            ["aarch64-linux", "x86_64-linux"],
+        )
         self.assertIn("packages.aarch64-linux.preset-starter", data)
         self.assertIn("packages.x86_64-linux.preset-starter", data)
         self.assertIn("packages.aarch64-linux.panvk-universal", data)
@@ -114,12 +122,22 @@ class TestLiveStoreAndTemplatesCatalogs(unittest.TestCase):
         }
         self.assertNotIn("btop", recommended_attrs)
         self.assertNotIn("xfce.thunar", recommended_attrs)
+        self.assertEqual(
+            (data["items"][0]["sourceId"], data["items"][0]["attr"]),
+            ("oronix-packages", "doctor"),
+        )
+        self.assertIn("doctor", recommended_attrs)
         self.assertIn("kitty", recommended_attrs)
         self.assertIn("wpsoffice-365", recommended_attrs)
         self.assertIn("libreoffice", recommended_attrs)
 
         by_key = {(item["sourceId"], item["attr"]): item for item in data["items"]}
         self.assertEqual(len(by_key), len(data["items"]))
+        doctor_item = by_key[("oronix-packages", "doctor")]
+        self.assertEqual(doctor_item["pname"], "oronix-doctor")
+        self.assertFalse(doctor_item["unfree"])
+        self.assertEqual(doctor_item["systems"], ["aarch64-linux", "x86_64-linux"])
+        self.assertIn("oronix", doctor_item["categories"])
         self.assertTrue(by_key[("qrzbing-nur-packages", "wpsoffice-365")]["unfree"])
         self.assertTrue(by_key[("nixos-unstable", "obsidian")]["unfree"])
         self.assertEqual(by_key[("oronix-packages", "preset-box64-wine")]["systems"], ["aarch64-linux"])

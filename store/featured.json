@@ -46,6 +46,23 @@
   ],
   "items": [
     {
+      "sourceId": "oronix-packages",
+      "attr": "doctor",
+      "pname": "oronix-doctor",
+      "name": {
+        "en": "Oronix Doctor",
+        "zh-CN": "Oronix 系统体检"
+      },
+      "description": {
+        "en": "Zero-compile system diagnostics with 14 GPU, Wayland, audio, input & sandbox probes, bilingual fix guide, and local WebUI.",
+        "zh-CN": "零编译秒装系统体检工具：内置 14 项 GPU、Wayland、音频、输入与沙盒探针、中文修复指引与本地 WebUI。"
+      },
+      "categories": ["recommended", "tools", "oronix"],
+      "unfree": false,
+      "systems": ["aarch64-linux", "x86_64-linux"],
+      "tags": ["doctor", "diagnostics", "gpu", "wayland", "oronix"]
+    },
+    {
       "sourceId": "nixos-unstable",
       "attr": "kitty",
       "pname": "kitty",
@@ -887,8 +904,8 @@
         "zh-CN": "桌面入门套件预设"
       },
       "description": {
-        "en": "Lightweight all-FOSS beginner bundle: Kitty, PDF Arranger, GNOME Text Editor, zenity native Linux file dialogs, fastfetch, htop, and vulkan-tools.",
-        "zh-CN": "轻量全开源入门套件包：Kitty、PDF Arranger、GNOME 文本编辑器、zenity 原生 Linux 文件对话框、fastfetch、htop 与 vulkan-tools。"
+        "en": "Lightweight all-FOSS beginner bundle: Kitty, PDF Arranger, GNOME Text Editor, zenity native Linux file dialogs, fastfetch, htop, vulkan-tools, and Oronix Doctor.",
+        "zh-CN": "轻量全开源入门套件包：Kitty、PDF Arranger、GNOME 文本编辑器、zenity 原生 Linux 文件对话框、fastfetch、htop、vulkan-tools 与 Oronix 系统体检。"
       },
       "categories": ["oronix"],
       "unfree": false,
@@ -904,8 +921,8 @@
         "zh-CN": "GPU 基准测试预设"
       },
       "description": {
-        "en": "All-in-one Vulkan/OpenGL test bundle with vkmark, glmark2, mesa-demos, vulkan-tools, and oronix-gpu-info.",
-        "zh-CN": "一站式 Vulkan/OpenGL 测试包：包含 vkmark、glmark2、mesa-demos、vulkan-tools 与 oronix-gpu-info。"
+        "en": "All-in-one Vulkan/OpenGL test bundle with vkmark, glmark2, mesa-demos, vulkan-tools, oronix-gpu-info, and Oronix Doctor.",
+        "zh-CN": "一站式 Vulkan/OpenGL 测试包：包含 vkmark、glmark2、mesa-demos、vulkan-tools、oronix-gpu-info 与 Oronix 系统体检。"
       },
       "categories": ["oronix"],
       "unfree": false,

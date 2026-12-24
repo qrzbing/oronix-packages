@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Oronix Doctor">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#115e59"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e293b" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0.95"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bg)"/>
+  <path d="M32 10 L50 17 V31 C50 43 42.4 51.3 32 55 C21.6 51.3 14 43 14 31 V17 Z"
+        fill="url(#shield)" stroke="#2dd4bf" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M19 33 H25.5 L29 24 L34 42 L37.5 31 L40 33 H45"
+        fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="46" cy="18" r="4.5" fill="#34d399" stroke="#0f172a" stroke-width="2"/>
+</svg>

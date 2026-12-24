@@ -2,6 +2,7 @@
   pkgs,
   lib,
   system,
+  doctor,
   gpu-tools,
   ai-tools,
   box64-wine ? null,
@@ -26,9 +27,10 @@ in
       gnome-text-editor
       zenity
       vulkan-tools
+      doctor
     ];
     meta = {
-      description = "Oronix Starter Desktop preset (Kitty, PDF Arranger, GNOME Text Editor, zenity, fastfetch, htop, vulkan-tools)";
+      description = "Oronix Starter Desktop preset (Kitty, PDF Arranger, GNOME Text Editor, zenity, fastfetch, htop, vulkan-tools, oronix-doctor)";
       platforms = commonPlatforms;
     };
   };
@@ -59,9 +61,10 @@ in
       mesa-demos
       vulkan-tools
       gpu-tools
+      doctor
     ];
     meta = {
-      description = "Oronix GPU Benchmark Demo preset (vkmark, glmark2, mesa-demos, vulkan-tools, oronix-gpu-info)";
+      description = "Oronix GPU Benchmark Demo preset (vkmark, glmark2, mesa-demos, vulkan-tools, oronix-gpu-info, oronix-doctor)";
       platforms = commonPlatforms;
     };
   };
