@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oronix Doctor</title>
+<style>
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-alt: #eef1f5;
+  --border: #d8dee6;
+  --text: #161b22;
+  --muted: #57606a;
+  --accent: #1f6feb;
+  --accent-text: #ffffff;
+  --pass: #1a7f37;
+  --pass-bg: #dafbe1;
+  --warn: #9a6700;
+  --warn-bg: #fff8c5;
+  --fail: #cf222e;
+  --fail-bg: #ffebe9;
+  --info: #0969da;
+  --info-bg: #ddf4ff;
+  --skip: #57606a;
+  --skip-bg: #eaeef2;
+  --radius: 12px;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface-alt: #21262d;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #388bfd;
+    --accent-text: #ffffff;
+    --pass: #3fb950;
+    --pass-bg: rgba(46, 160, 67, 0.18);
+    --warn: #d29922;
+    --warn-bg: rgba(187, 128, 9, 0.22);
+    --fail: #f85149;
+    --fail-bg: rgba(248, 81, 73, 0.2);
+    --info: #58a6ff;
+    --info-bg: rgba(56, 139, 253, 0.2);
+    --skip: #8b949e;
+    --skip-bg: rgba(139, 148, 158, 0.18);
+    --shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans CJK SC", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 12px 12px 48px;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: 0 0 auto;
+}
+.brand-dot.PASS { background: var(--pass); }
+.brand-dot.WARN { background: var(--warn); }
+.brand-dot.FAIL { background: var(--fail); }
+h1 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.header-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+button, .btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 10px 14px;
+  min-height: 44px;
+  font-size: 0.94rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+.btn-danger {
+  color: var(--fail);
+  border-color: var(--fail);
+}
+.btn-sm {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+}
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.tab {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.tab.active {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow: var(--shadow);
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow);
+}
+.overview-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.badge.PASS { color: var(--pass); background: var(--pass-bg); }
+.badge.WARN { color: var(--warn); background: var(--warn-bg); }
+.badge.FAIL { color: var(--fail); background: var(--fail-bg); }
+.badge.INFO { color: var(--info); background: var(--info-bg); }
+.badge.SKIP { color: var(--skip); background: var(--skip-bg); }
+.code-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+.meta-line {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.count-chip {
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  background: var(--surface-alt);
+}
+.actions-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+@media (min-width: 560px) {
+  .actions-grid { grid-template-columns: repeat(3, 1fr); }
+}
+@media (min-width: 780px) {
+  .actions-grid { grid-template-columns: repeat(5, 1fr); }
+}
+.host-strip {
+  font-size: 0.88rem;
+  background: var(--surface-alt);
+  border-left: 4px solid var(--info);
+}
+.host-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+.host-kv {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.host-k { color: var(--muted); font-size: 0.75rem; display: block; }
+.host-v { font-weight: 600; font-size: 0.86rem; word-break: break-word; }
+.section-title {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.probe-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background: var(--surface);
+}
+.probe-item.FAIL { border-left: 4px solid var(--fail); }
+.probe-item.WARN { border-left: 4px solid var(--warn); }
+.probe-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.probe-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.probe-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.probe-summary {
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+  word-break: break-word;
+}
+.probe-fix {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+.probe-detail {
+  margin: 8px 0 0;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+}
+details.subsys {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  margin-bottom: 8px;
+  box-shadow: var(--shadow);
+}
+details.subsys > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 700;
+  min-height: 48px;
+}
+details.subsys > summary::-webkit-details-marker { display: none; }
+.subsys-body {
+  padding: 0 12px 10px;
+}
+.lab-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+@media (min-width: 640px) {
+  .lab-grid { grid-template-columns: 1fr 1fr; }
+}
+.lab-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+.lab-desc {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.console {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  min-height: 120px;
+  max-height: 360px;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  background: var(--text);
+  color: var(--bg);
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  z-index: 50;
+  display: none;
+}
+.toast.show { display: block; }
+.hidden { display: none !important; }
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 40;
+}
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  max-width: 520px;
+  width: 100%;
+  padding: 18px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.modal ol {
+  padding-left: 20px;
+  margin: 10px 0 14px;
+}
+.modal li { margin-bottom: 8px; }
+.token-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9rem;
+  margin: 10px 0;
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <span id="brandDot" class="brand-dot"></span>
+      <h1 id="appTitle">Oronix 系统体检</h1>
+    </div>
+    <div class="header-actions">
+      <button id="langBtn" class="btn-sm" type="button">EN</button>
+      <button id="stopBtn" class="btn-sm btn-danger" type="button">停止</button>
+    </div>
+  </header>
+
+  <section id="authCard" class="card hidden">
+    <h2 id="authTitle" class="section-title">需要访问令牌</h2>
+    <p id="authDesc" class="meta-line"></p>
+    <input id="tokenInput" class="token-input" type="password" autocomplete="off" spellcheck="false">
+    <button id="tokenSubmit" class="btn-primary" type="button"></button>
+  </section>
+
+  <main id="appMain" class="hidden">
+    <nav class="tabs" aria-label="Views">
+      <button id="tabCheck" class="tab active" type="button"></button>
+      <button id="tabLab" class="tab" type="button"></button>
+    </nav>
+
+    <section id="viewCheck">
+      <div class="card">
+        <div class="overview-top">
+          <div class="status-row">
+            <span id="overallBadge" class="badge"></span>
+            <span id="codePill" class="code-pill"></span>
+          </div>
+          <span id="runningTag" class="badge INFO hidden"></span>
+        </div>
+        <div id="metaLine" class="meta-line"></div>
+        <div id="countsRow" class="counts"></div>
+        <div class="actions-grid">
+          <button id="btnRunAll" class="btn-primary" type="button"></button>
+          <button id="btnRunGpu" type="button"></button>
+          <button id="btnCopy" type="button"></button>
+          <button id="btnDownload" type="button"></button>
+          <button id="btnReportGuide" type="button"></button>
+        </div>
+      </div>
+
+      <div id="hostStrip" class="card host-strip"></div>
+
+      <div id="faultSection" class="card"></div>
+
+      <div id="subsysList"></div>
+    </section>
+
+    <section id="viewLab" class="hidden">
+      <div class="card">
+        <h2 id="labTitle" class="section-title"></h2>
+        <p id="labNote" class="meta-line"></p>
+      </div>
+      <div id="labGrid" class="lab-grid"></div>
+      <div class="card" style="margin-top: 12px;">
+        <h3 id="labOutTitle" class="section-title"></h3>
+        <pre id="labConsole" class="console"></pre>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="reportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="modalTitle" class="section-title" style="margin:0"></h2>
+      <button id="modalClose" class="btn-sm" type="button">×</button>
+    </div>
+    <div class="status-row" style="margin-bottom:8px">
+      <span id="modalCode" class="code-pill"></span>
+      <button id="modalCopyCode" class="btn-sm" type="button"></button>
+    </div>
+    <ol id="modalSteps"></ol>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button id="modalCopyReport" class="btn-primary" type="button"></button>
+      <button id="modalDone" type="button"></button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  const SUBSYSTEM_ORDER = ["janux", "gpu", "display", "io", "portal", "env"];
+
+  const I18N = {
+    "zh-CN": {
+      appTitle: "Oronix 系统体检",
+      switchLang: "EN",
+      stop: "关闭服务",
+      stopDone: "服务已关闭，可关闭此页面。",
+      authTitle: "需要本地访问令牌",
+      authDesc: "令牌已从地址栏清除（刷新后需重新输入）。请从终端复制完整链接或 #token= 后的令牌粘贴到下方，或重新启动 oronix-doctor。",
+      authPlaceholder: "粘贴终端中的链接或 32 位令牌",
+      authSubmit: "连接体检服务",
+      authInvalid: "令牌无效或服务已停止，请核对后重试。",
+      tabCheck: "系统体检",
+      tabLab: "交互实验室",
+      runAll: "重跑全部",
+      runGpu: "仅测 GPU",
+      copyReport: "复制报告",
+      downloadTxt: "下载 .txt",
+      reportGuide: "如何上报错误",
+      running: "正在运行...",
+      busy: "已有任务正在运行，请稍候",
+      allPass: "全部体检项通过，当前环境运行正常。",
+      faultTitle: "故障与警告（优先置顶）",
+      fixPrefix: "修复指引：",
+      detailToggle: "查看细节",
+      hostTitle: "宿主机诊断摘要",
+      hostGuestOnly: "仅客体视角（未检测到宿主机摘要），完整报告请在 Oronix → 日志 → 一键上报。",
+      hostKeys: {
+        socModel: "SoC",
+        gpuRenderer: "GPU 渲染器",
+        hostGpuMode: "宿主机模式",
+        waylandGpuLabel: "Wayland GPU",
+        fuses: "熔断状态",
+        phantomRisk: "32 进程限制",
+        appVersion: "Oronix 版本"
+      },
+      fuseOk: "正常",
+      fuseBlocked: "已触发熔断",
+      yes: "存在风险",
+      no: "正常",
+      labTitle: "交互实验室（手动触发）",
+      labNote: "下列测试会拉起独立渲染窗口、音频或对话框，绝不在启动时自动运行。",
+      labRun: "运行测试",
+      labOutTitle: "实验室输出",
+      labIdle: "点击上方任意测试按钮开始验证。",
+      modalTitle: "如何上报错误",
+      copyCode: "复制短码",
+      copySummary: "复制体检文本",
+      close: "关闭",
+      steps: [
+        "记下上方 OX-XXXXXX 诊断短码，或点击「复制体检文本」保存脱敏体检结果。",
+        "切回 Oronix → 设置 / 日志 → 点击「一键上报」，将自动附带宿主机日志与系统 Vulkan 探针。",
+        "也可在交流群或 GitHub Issue 中贴出上报短码与体检摘要，便于快速定位问题。"
+      ],
+      copied: "已复制到剪贴板",
+      copyFail: "复制失败，请使用下载 .txt",
+      downloaded: "已开始下载报告",
+      errPrefix: "请求失败：",
+      profilePrefix: "配置：",
+      timePrefix: "时间：",
+      subsystems: {
+        janux: "内核兼容层 (Janux)",
+        gpu: "图形加速 (GPU)",
+        display: "显示协议 (Wayland/X11)",
+        io: "音频与输入",
+        portal: "桌面门户 (Portal)",
+        env: "字体、缓存与环境"
+      },
+      probes: {
+        "janux.memfd_dup_ro": "memfd 只读复本与封存 (Firefox≥155)",
+        "janux.robust_list": "robust_list 系统调用",
+        "janux.pci_proc_net": "PCI 枚举与 /proc/net/tcp",
+        "janux.execmod": "文件页 PROT_EXEC (JIT/Box64)",
+        "janux.glibc_identity": "glibc 系统身份与链接器",
+        "gpu.device_nodes": "GPU 与 DMA-BUF 设备节点",
+        "gpu.icd_zink_shim": "Vulkan ICD / Zink / RELR 垫片",
+        "gpu.vulkan_egl_probe": "Vulkan / EGL 渲染器实测",
+        "wayland.globals_dmabuf": "Wayland 合成器与 DMA-BUF v3",
+        "xwayland.display": "XWayland 显示握手",
+        "audio.pulse_tcp": "PulseAudio TCP 音频服务",
+        "input.vinput_devices": "虚拟输入与幽灵手柄检测",
+        "portal.dbus_chooser": "D-Bus Portal 与文件/链接桥接",
+        "env.fonts_nix_sandbox": "中文字体、Nix 缓存与回环"
+      },
+      remediations: {
+        memfd_fix_upgrade: "请升级最新版 Oronix APK 并重启当前实例。",
+        moz_shm_no_seals_conflict: "请移除实例环境变量中的 MOZ_SHM_NO_SEALS=1。",
+        zinkkopper_relr_crash: "请升级 Oronix APK 或在 实例设置 → 图形模式 暂时关闭 Zink。",
+        uinput_fpc_ghost: "检测到幽灵手柄设备（如 uinput-fpc），请在输入设置过滤或更新 Oronix。",
+        portal_dbus_down: "D-Bus Portal 未就绪，请重启实例或手动复制终端链接。",
+        nix_cache_hijacked: "Nix 缓存返回异常，请完成网络认证或检查代理设置。",
+        wayland_down: "无法连接 Wayland 合成器，请返回 Oronix 重启实例。",
+        pulse_down: "PulseAudio 服务无响应，请检查音频开关并重启实例。"
+      }
+    },
+    "en": {
+      appTitle: "Oronix Doctor",
+      switchLang: "中文",
+      stop: "Stop",
+      stopDone: "Server stopped. You may close this tab.",
+      authTitle: "Local Access Token Required",
+      authDesc: "The token was scrubbed from the URL bar for security. Paste the URL or token from your terminal below, or relaunch oronix-doctor.",
+      authPlaceholder: "Paste terminal URL or 32-char token",
+      authSubmit: "Connect",
+      authInvalid: "Invalid token or server stopped. Check and try again.",
+      tabCheck: "System Check",
+      tabLab: "Interactive Lab",
+      runAll: "Re-run All",
+      runGpu: "GPU Only",
+      copyReport: "Copy Report",
+      downloadTxt: "Download .txt",
+      reportGuide: "How to Report",
+      running: "Running...",
+      busy: "Another task is running; please wait",
+      allPass: "All checks passed. Your environment looks healthy.",
+      faultTitle: "Failures & Warnings (Pinned)",
+      fixPrefix: "Action: ",
+      detailToggle: "Details",
+      hostTitle: "Host Diagnostics Summary",
+      hostGuestOnly: "Guest-only view (no host summary detected). For a full report, open Oronix → Logs → One-tap Report.",
+      hostKeys: {
+        socModel: "SoC",
+        gpuRenderer: "GPU Renderer",
+        hostGpuMode: "Host GPU Mode",
+        waylandGpuLabel: "Wayland GPU",
+        fuses: "Circuit Breakers",
+        phantomRisk: "32-Proc Limit",
+        appVersion: "Oronix Version"
+      },
+      fuseOk: "OK",
+      fuseBlocked: "Tripped",
+      yes: "At Risk",
+      no: "OK",
+      labTitle: "Interactive Lab (Manual Only)",
+      labNote: "These tests open interactive windows, audio, or dialogs and never run automatically.",
+      labRun: "Run Test",
+      labOutTitle: "Lab Output",
+      labIdle: "Click any test above to run it manually.",
+      modalTitle: "How to Report an Issue",
+      copyCode: "Copy Code",
+      copySummary: "Copy Text Report",
+      close: "Close",
+      steps: [
+        "Note the OX-XXXXXX diagnostic code above, or copy the redacted text report below.",
+        "Switch back to Oronix → Settings / Logs → tap One-tap Report to include host logs and system Vulkan probes.",
+        "Or paste the diagnostic code and summary in the community chat or a GitHub Issue."
+      ],
+      copied: "Copied to clipboard",
+      copyFail: "Copy failed; use Download .txt instead",
+      downloaded: "Report download started",
+      errPrefix: "Request failed: ",
+      profilePrefix: "Profile: ",
+      timePrefix: "Time: ",
+      subsystems: {
+        janux: "Kernel Compat (Janux)",
+        gpu: "Graphics (GPU)",
+        display: "Display (Wayland/X11)",
+        io: "Audio & Input",
+        portal: "Desktop Portal",
+        env: "Fonts, Cache & Env"
+      },
+      probes: {
+        "janux.memfd_dup_ro": "memfd RO dup & seals (Firefox≥155)",
+        "janux.robust_list": "robust_list syscall",
+        "janux.pci_proc_net": "PCI enum & /proc/net/tcp",
+        "janux.execmod": "File mmap PROT_EXEC (JIT/Box64)",
+        "janux.glibc_identity": "glibc OS identity & linker",
+        "gpu.device_nodes": "GPU & DMA-BUF device nodes",
+        "gpu.icd_zink_shim": "Vulkan ICD / Zink / RELR shim",
+        "gpu.vulkan_egl_probe": "Vulkan / EGL renderer probe",
+        "wayland.globals_dmabuf": "Wayland compositor & DMA-BUF v3",
+        "xwayland.display": "XWayland display handshake",
+        "audio.pulse_tcp": "PulseAudio TCP audio server",
+        "input.vinput_devices": "Virtual input & ghost gamepad",
+        "portal.dbus_chooser": "D-Bus Portal & URI/file bridge",
+        "env.fonts_nix_sandbox": "CJK fonts, Nix cache & loopback"
+      },
+      remediations: {
+        memfd_fix_upgrade: "Upgrade to the latest Oronix APK and restart the instance.",
+        moz_shm_no_seals_conflict: "Remove MOZ_SHM_NO_SEALS=1 from instance env vars.",
+        zinkkopper_relr_crash: "Update Oronix APK or disable Zink in Instance Settings → Graphics.",
+        uinput_fpc_ghost: "Ghost gamepad (e.g. uinput-fpc) detected; filter it or update Oronix.",
+        portal_dbus_down: "D-Bus Portal unavailable; restart instance or copy the terminal URL.",
+        nix_cache_hijacked: "Nix cache returned invalid content; check Wi-Fi login or proxy.",
+        wayland_down: "Wayland compositor unreachable; restart this instance in Oronix.",
+        pulse_down: "PulseAudio unreachable; verify audio setting and restart instance."
+      }
+    }
+  };
+
+  let authToken = "";
+  let lang = (navigator.language || "").toLowerCase().startsWith("zh") ? "zh-CN" : "en";
+  let state = { report: null, lab_tests: [], running: false };
+  let activeTab = "check";
+  let busy = false;
+  let hasLabOutput = false;
+  let toastTimer = null;
+
+  function extractToken(raw) {
+    if (!raw) return "";
+    const trimmed = String(raw).trim();
+    const hashIdx = trimmed.indexOf("#");
+    const frag = hashIdx >= 0 ? trimmed.slice(hashIdx + 1) : trimmed;
+    const params = new URLSearchParams(frag);
+    if (params.has("token")) return (params.get("token") || "").trim();
+    return trimmed.replace(/^token=/, "").trim();
+  }
+
+  // Immediately extract #token= into closure memory and scrub browser URL/history.
+  (function captureInitialToken() {
+    if (location.hash) {
+      authToken = extractToken(location.hash);
+      try {
+        history.replaceState(null, "", location.pathname);
+      } catch (_e) {
+        location.hash = "";
+      }
+    }
+  })();
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function clearNode(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function dict() {
+    return I18N[lang] || I18N["zh-CN"];
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = String(msg);
+    t.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 2600);
+  }
+
+  async function apiFetch(path, options) {
+    const opts = options ? Object.assign({}, options) : {};
+    const headers = Object.assign({}, opts.headers || {}, {
+      "Authorization": "Bearer " + authToken
+    });
+    if (opts.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+    }
+    opts.headers = headers;
+    return fetch(path, opts);
+  }
+
+  function setBusy(flag) {
+    busy = !!flag;
+    const tag = document.getElementById("runningTag");
+    tag.textContent = dict().running;
+    tag.classList.toggle("hidden", !busy);
+    document.getElementById("btnRunAll").disabled = busy;
+    document.getElementById("btnRunGpu").disabled = busy;
+    document.querySelectorAll(".lab-run-btn").forEach(function (b) { b.disabled = busy; });
+  }
+
+  function probeRemediation(res) {
+    const d = dict();
+    if (lang === "zh-CN" && res.remediation_zh) return res.remediation_zh;
+    if (lang === "en" && res.remediation_en) return res.remediation_en;
+    if (res.remediation_zh || res.remediation_en) return res.remediation_zh || res.remediation_en;
+    return d.remediations[res.remediation_id] || "";
+  }
+
+  function buildProbeCard(res, expandDetails) {
+    const d = dict();
+    const item = el("div", "probe-item " + (res.status || "INFO"));
+    const head = el("div", "probe-head");
+    const left = el("div");
+    left.appendChild(el("span", "badge " + (res.status || "INFO"), res.status || "INFO"));
+    left.appendChild(document.createTextNode(" "));
+    left.appendChild(el("span", "probe-title", d.probes[res.id] || res.id));
+    head.appendChild(left);
+    const meta = (res.id || "") + (typeof res.duration_ms === "number" ? " · " + res.duration_ms + "ms" : "");
+    head.appendChild(el("span", "probe-id", meta));
+    item.appendChild(head);
+
+    if (res.summary) {
+      item.appendChild(el("p", "probe-summary", res.summary));
+    }
+
+    const fix = probeRemediation(res);
+    if (fix && (res.status === "FAIL" || res.status === "WARN" || expandDetails)) {
+      const fixBox = el("div", "probe-fix");
+      fixBox.textContent = d.fixPrefix + fix;
+      item.appendChild(fixBox);
+    }
+
+    if (res.detail) {
+      if (expandDetails) {
+        item.appendChild(el("pre", "probe-detail", res.detail));
+      } else {
+        const det = el("details");
+        det.style.marginTop = "6px";
+        const sum = el("summary", "probe-id", d.detailToggle);
+        sum.style.cursor = "pointer";
+        det.appendChild(sum);
+        det.appendChild(el("pre", "probe-detail", res.detail));
+        item.appendChild(det);
+      }
+    }
+    return item;
+  }
+
+  function renderHostStrip(report) {
+    const d = dict();
+    const box = document.getElementById("hostStrip");
+    clearNode(box);
+    const hf = report && report.host_facts;
+    if (!hf || typeof hf !== "object") {
+      box.appendChild(el("div", "", d.hostGuestOnly));
+      return;
+    }
+    box.appendChild(el("div", "section-title", d.hostTitle));
+    const grid = el("div", "host-grid");
+    const fuseTripped = !!(hf.hostTurnipBlocked || hf.hostSysVkBlocked);
+    const pairs = [
+      [d.hostKeys.socModel, hf.socModel || "-"],
+      [d.hostKeys.gpuRenderer, hf.gpuRenderer || "-"],
+      [d.hostKeys.hostGpuMode, hf.hostGpuMode || "-"],
+      [d.hostKeys.waylandGpuLabel, hf.waylandGpuLabel || hf.waylandGpuMode || "-"],
+      [d.hostKeys.fuses, fuseTripped ? d.fuseBlocked : d.fuseOk],
+      [d.hostKeys.phantomRisk, hf.phantomRisk ? d.yes : d.no],
+      [d.hostKeys.appVersion, hf.appVersion || "-"]
+    ];
+    pairs.forEach(function (pair) {
+      const kv = el("div", "host-kv");
+      kv.appendChild(el("span", "host-k", pair[0]));
+      kv.appendChild(el("span", "host-v", pair[1]));
+      grid.appendChild(kv);
+    });
+    box.appendChild(grid);
+  }
+
+  function renderCheckView() {
+    const d = dict();
+    const report = state.report;
+    if (!report) return;
+
+    const overall = report.overall || "PASS";
+    const dot = document.getElementById("brandDot");
+    dot.className = "brand-dot " + overall;
+    const badge = document.getElementById("overallBadge");
+    badge.className = "badge " + overall;
+    badge.textContent = overall;
+    document.getElementById("codePill").textContent = report.code || "OX-000000";
+    document.getElementById("metaLine").textContent =
+      d.profilePrefix + (report.profile || "all") + "  ·  " + d.timePrefix + (report.generated_at_utc || "");
+
+    const countsRow = document.getElementById("countsRow");
+    clearNode(countsRow);
+    const counts = report.counts || {};
+    ["PASS", "WARN", "FAIL", "SKIP", "INFO"].forEach(function (k) {
+      if (k in counts || k === "PASS" || k === "WARN" || k === "FAIL") {
+        const chip = el("span", "count-chip");
+        chip.appendChild(el("span", "badge " + k, k));
+        chip.appendChild(document.createTextNode(" " + (counts[k] || 0)));
+        countsRow.appendChild(chip);
+      }
+    });
+
+    renderHostStrip(report);
+
+    const results = Array.isArray(report.results) ? report.results : [];
+    const faults = results.filter(function (r) { return r.status === "FAIL" || r.status === "WARN"; });
+    const faultSection = document.getElementById("faultSection");
+    clearNode(faultSection);
+    if (faults.length === 0) {
+      const okBanner = el("div", "status-row");
+      okBanner.appendChild(el("span", "badge PASS", "PASS"));
+      okBanner.appendChild(el("span", "", d.allPass));
+      faultSection.appendChild(okBanner);
+    } else {
+      faultSection.appendChild(el("h2", "section-title", d.faultTitle + " (" + faults.length + ")"));
+      faults.forEach(function (r) { faultSection.appendChild(buildProbeCard(r, true)); });
+    }
+
+    const grouped = {};
+    SUBSYSTEM_ORDER.forEach(function (s) { grouped[s] = []; });
+    results.forEach(function (r) {
+      const s = r.subsystem || "env";
+      if (!grouped[s]) grouped[s] = [];
+      grouped[s].push(r);
+    });
+
+    const subsysList = document.getElementById("subsysList");
+    clearNode(subsysList);
+    Object.keys(grouped).forEach(function (s) {
+      const items = grouped[s];
+      if (!items.length) return;
+      let worst = "PASS";
+      if (items.some(function (r) { return r.status === "FAIL"; })) worst = "FAIL";
+      else if (items.some(function (r) { return r.status === "WARN"; })) worst = "WARN";
+      else if (items.every(function (r) { return r.status === "SKIP" || r.status === "INFO"; })) worst = items[0].status;
+
+      const det = el("details", "subsys");
+      const sum = el("summary");
+      const left = el("span", "", (d.subsystems[s] || s) + " (" + items.length + ")");
+      sum.appendChild(left);
+      sum.appendChild(el("span", "badge " + worst, worst));
+      det.appendChild(sum);
+
+      const body = el("div", "subsys-body");
+      items.forEach(function (r) { body.appendChild(buildProbeCard(r, false)); });
+      det.appendChild(body);
+      subsysList.appendChild(det);
+    });
+  }
+
+  function renderLabView() {
+    const d = dict();
+    document.getElementById("labTitle").textContent = d.labTitle;
+    document.getElementById("labNote").textContent = d.labNote;
+    document.getElementById("labOutTitle").textContent = d.labOutTitle;
+    const grid = document.getElementById("labGrid");
+    clearNode(grid);
+    (state.lab_tests || []).forEach(function (item) {
+      const card = el("div", "card lab-card");
+      const top = el("div");
+      const title = lang === "zh-CN" ? (item.title_zh || item.id) : (item.title_en || item.id);
+      const desc = lang === "zh-CN" ? (item.desc_zh || "") : (item.desc_en || "");
+      top.appendChild(el("div", "probe-title", title));
+      top.appendChild(el("div", "probe-id", item.id));
+      top.appendChild(el("p", "lab-desc", desc));
+      card.appendChild(top);
+
+      const btn = el("button", "btn-primary lab-run-btn", d.labRun);
+      btn.type = "button";
+      btn.disabled = busy;
+      btn.addEventListener("click", function () { runLab(item.id); });
+      card.appendChild(btn);
+      grid.appendChild(card);
+    });
+    const consoleEl = document.getElementById("labConsole");
+    if (!hasLabOutput) consoleEl.textContent = d.labIdle;
+  }
+
+  function renderModal() {
+    const d = dict();
+    document.getElementById("modalTitle").textContent = d.modalTitle;
+    document.getElementById("modalCode").textContent = (state.report && state.report.code) || "OX-000000";
+    document.getElementById("modalCopyCode").textContent = d.copyCode;
+    document.getElementById("modalCopyReport").textContent = d.copySummary;
+    document.getElementById("modalDone").textContent = d.close;
+    const stepsEl = document.getElementById("modalSteps");
+    clearNode(stepsEl);
+    d.steps.forEach(function (step) { stepsEl.appendChild(el("li", "", step)); });
+  }
+
+  function applyStaticCopy() {
+    const d = dict();
+    document.documentElement.lang = lang;
+    document.getElementById("appTitle").textContent = d.appTitle;
+    document.getElementById("langBtn").textContent = d.switchLang;
+    document.getElementById("stopBtn").textContent = d.stop;
+    document.getElementById("authTitle").textContent = d.authTitle;
+    document.getElementById("authDesc").textContent = d.authDesc;
+    document.getElementById("tokenInput").placeholder = d.authPlaceholder;
+    document.getElementById("tokenSubmit").textContent = d.authSubmit;
+    document.getElementById("tabCheck").textContent = d.tabCheck;
+    document.getElementById("tabLab").textContent = d.tabLab;
+    document.getElementById("btnRunAll").textContent = d.runAll;
+    document.getElementById("btnRunGpu").textContent = d.runGpu;
+    document.getElementById("btnCopy").textContent = d.copyReport;
+    document.getElementById("btnDownload").textContent = d.downloadTxt;
+    document.getElementById("btnReportGuide").textContent = d.reportGuide;
+  }
+
+  function renderAll() {
+    applyStaticCopy();
+    renderCheckView();
+    renderLabView();
+    renderModal();
+  }
+
+  function switchTab(tab) {
+    activeTab = tab;
+    document.getElementById("tabCheck").classList.toggle("active", tab === "check");
+    document.getElementById("tabLab").classList.toggle("active", tab === "lab");
+    document.getElementById("viewCheck").classList.toggle("hidden", tab !== "check");
+    document.getElementById("viewLab").classList.toggle("hidden", tab !== "lab");
+  }
+
+  async function loadState() {
+    if (!authToken) {
+      document.getElementById("authCard").classList.remove("hidden");
+      document.getElementById("appMain").classList.add("hidden");
+      return;
+    }
+    try {
+      const resp = await apiFetch("/api/state");
+      if (resp.status === 401 || resp.status === 403) {
+        authToken = "";
+        document.getElementById("authCard").classList.remove("hidden");
+        document.getElementById("appMain").classList.add("hidden");
+        showToast(dict().authInvalid);
+        return;
+      }
+      const data = await resp.json();
+      state.report = data.report;
+      state.lab_tests = data.lab_tests || [];
+      setBusy(!!data.running);
+      document.getElementById("authCard").classList.add("hidden");
+      document.getElementById("appMain").classList.remove("hidden");
+      renderAll();
+    } catch (err) {
+      showToast(dict().errPrefix + err.message);
+    }
+  }
+
+  async function runProfile(profile) {
+    if (busy) { showToast(dict().busy); return; }
+    setBusy(true);
+    try {
+      const resp = await apiFetch("/api/run", {
+        method: "POST",
+        body: JSON.stringify({ profile: profile, lang: lang })
+      });
+      if (resp.status === 409) { showToast(dict().busy); return; }
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        showToast(dict().errPrefix + (data.error || resp.status));
+        return;
+      }
+      state.report = data.report;
+      renderAll();
+    } catch (err) {
+      showToast(dict().errPrefix + err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runLab(labId) {
+    if (busy) { showToast(dict().busy); return; }
+    setBusy(true);
+    hasLabOutput = true;
+    const consoleEl = document.getElementById("labConsole");
+    consoleEl.textContent = "[" + labId + "] " + dict().running;
+    try {
+      const resp = await apiFetch("/api/lab", {
+        method: "POST",
+        body: JSON.stringify({ lab_id: labId })
+      });
+      if (resp.status === 409) { showToast(dict().busy); return; }
+      const data = await resp.json();
+      const summary = lang === "zh-CN" ? (data.summary_zh || data.summary_en || "") : (data.summary_en || data.summary_zh || "");
+      const lines = [
+        "lab_id: " + (data.lab_id || labId),
+        "status: " + (data.status || (data.ok ? "PASS" : "FAIL")) + " (exit=" + data.exit_code + ", " + (data.duration_ms || 0) + "ms)",
+        summary ? "summary: " + summary : "",
+        "",
+        data.output || ""
+      ].filter(function (x, idx) { return idx >= 3 || x !== ""; });
+      consoleEl.textContent = lines.join("\n");
+    } catch (err) {
+      consoleEl.textContent = dict().errPrefix + err.message;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        showToast(dict().copied);
+        return;
+      }
+    } catch (_e) { /* fallback below */ }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (_e2) { ok = false; }
+    document.body.removeChild(ta);
+    showToast(ok ? dict().copied : dict().copyFail);
+  }
+
+  async function fetchTextReport() {
+    const resp = await apiFetch("/api/report.txt?lang=" + encodeURIComponent(lang));
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    return resp.text();
+  }
+
+  async function handleCopyReport() {
+    try {
+      const txt = await fetchTextReport();
+      await copyText(txt);
+    } catch (err) {
+      showToast(dict().errPrefix + err.message);
+    }
+  }
+
+  async function handleDownloadReport() {
+    try {
+      const txt = await fetchTextReport();
+      const code = (state.report && state.report.code) || "report";
+      const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "oronix-doctor-" + code.replace(/[^A-Za-z0-9_-]+/g, "") + ".txt";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      showToast(dict().downloaded);
+    } catch (err) {
+      showToast(dict().errPrefix + err.message);
+    }
+  }
+
+  async function handleShutdown() {
+    if (!authToken) return;
+    try {
+      await apiFetch("/api/shutdown", { method: "POST", body: "{}" });
+      showToast(dict().stopDone);
+      document.getElementById("stopBtn").disabled = true;
+      setBusy(true);
+    } catch (err) {
+      showToast(dict().errPrefix + err.message);
+    }
+  }
+
+  document.getElementById("langBtn").addEventListener("click", function () {
+    lang = lang === "zh-CN" ? "en" : "zh-CN";
+    renderAll();
+  });
+  document.getElementById("stopBtn").addEventListener("click", handleShutdown);
+  document.getElementById("tabCheck").addEventListener("click", function () { switchTab("check"); });
+  document.getElementById("tabLab").addEventListener("click", function () { switchTab("lab"); });
+  document.getElementById("btnRunAll").addEventListener("click", function () { runProfile("all"); });
+  document.getElementById("btnRunGpu").addEventListener("click", function () { runProfile("gpu"); });
+  document.getElementById("btnCopy").addEventListener("click", handleCopyReport);
+  document.getElementById("btnDownload").addEventListener("click", handleDownloadReport);
+  document.getElementById("btnReportGuide").addEventListener("click", function () {
+    renderModal();
+    document.getElementById("reportModal").classList.remove("hidden");
+  });
+  function closeModal() { document.getElementById("reportModal").classList.add("hidden"); }
+  document.getElementById("modalClose").addEventListener("click", closeModal);
+  document.getElementById("modalDone").addEventListener("click", closeModal);
+  document.getElementById("reportModal").addEventListener("click", function (ev) {
+    if (ev.target === this) closeModal();
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") closeModal();
+  });
+  document.getElementById("modalCopyCode").addEventListener("click", function () {
+    copyText((state.report && state.report.code) || "");
+  });
+  document.getElementById("modalCopyReport").addEventListener("click", handleCopyReport);
+  function submitManualToken() {
+    authToken = extractToken(document.getElementById("tokenInput").value);
+    document.getElementById("tokenInput").value = "";
+    loadState();
+  }
+  document.getElementById("tokenSubmit").addEventListener("click", submitManualToken);
+  document.getElementById("tokenInput").addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") submitManualToken();
+  });
+
+  applyStaticCopy();
+  loadState();
+})();
+</script>
+</body>
+</html>
