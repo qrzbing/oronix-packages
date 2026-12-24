@@ -214,7 +214,37 @@ def probe_icd_zink_shim(
 
     active_icds = env_icds if env_icds else dir_icds
     active_families = sorted({item["family"] for item in active_icds if item["exists"]})
-    is_panvk = "panvk" in active_families
+
+    # Tighten PanVK detection so stock Mesa's bundled panfrost_icd.*.json does not false-trigger.
+    marker_icd = ""
+    marker_path = os.path.join(icd_dir, ".oronix-gpu-driver")
+    if os.path.isfile(marker_path):
+        try:
+            with open(marker_path, "r", encoding="utf-8", errors="replace") as fh:
+                for line in fh.read(256).splitlines():
+                    stripped = line.strip()
+                    if stripped:
+                        marker_icd = stripped
+                        break
+        except OSError:
+            marker_icd = ""
+
+    def _is_oronix_panvk_icd(item: dict[str, Any]) -> bool:
+        if not item["exists"]:
+            return False
+        rp = str(item.get("real_path", "")).lower()
+        lp = str(item.get("library_path", "")).lower()
+        return "-panvk-oronix-" in rp or "-panvk-oronix-" in lp
+
+    if env_icds:
+        is_panvk = any(
+            (item["exists"] and item["family"] == "panvk") or _is_oronix_panvk_icd(item)
+            for item in env_icds
+        )
+    else:
+        is_panvk = marker_icd.lower().startswith("panfrost_icd.") or any(
+            _is_oronix_panvk_icd(item) for item in dir_icds
+        )
 
     metrics: dict[str, Any] = {
         "vk_driver_files": vk_env,
@@ -392,12 +422,27 @@ def _probe_vulkan_via_cli(timeout_sec: float = 2.5) -> dict[str, Any] | None:
     return {"source": "vulkaninfo", "error": "", "devices": devices}
 
 
+def _load_shared_lib(env_var: str, fallback: str) -> tuple[ctypes.CDLL | None, str]:
+    candidates: list[str] = []
+    env_path = os.environ.get(env_var, "").strip()
+    if env_path and os.path.isabs(env_path) and os.path.exists(env_path):
+        candidates.append(env_path)
+    candidates.append(fallback)
+    last_err = ""
+    for cand in candidates:
+        try:
+            return ctypes.CDLL(cand), ""
+        except OSError as exc:
+            last_err = str(exc)
+    return None, f"{fallback} unavailable: {last_err}"
+
+
 def _probe_vulkan_via_ctypes() -> dict[str, Any]:
-    out: dict[str, Any] = {"source": "ctypes", "error": "", "devices": []}
-    try:
-        vk = ctypes.CDLL("libvulkan.so.1")
-    except OSError as exc:
-        out["error"] = f"libvulkan.so.1 unavailable: {exc}"
+    out: dict[str, Any] = {"source": "ctypes", "error": "", "devices": [], "loader_missing": False}
+    vk, err = _load_shared_lib("ORONIX_DOCTOR_LIBVULKAN", "libvulkan.so.1")
+    if vk is None:
+        out["error"] = err
+        out["loader_missing"] = True
         return out
 
     try:
@@ -508,11 +553,11 @@ def _probe_egl_via_cli(timeout_sec: float = 2.5) -> dict[str, Any] | None:
 
 
 def _probe_egl_via_ctypes() -> dict[str, Any]:
-    out: dict[str, Any] = {"source": "ctypes", "ok": False, "error": ""}
-    try:
-        egl = ctypes.CDLL("libEGL.so.1")
-    except OSError as exc:
-        out["error"] = f"libEGL.so.1 unavailable: {exc}"
+    out: dict[str, Any] = {"source": "ctypes", "ok": False, "error": "", "loader_missing": False}
+    egl, err = _load_shared_lib("ORONIX_DOCTOR_LIBEGL", "libEGL.so.1")
+    if egl is None:
+        out["error"] = err
+        out["loader_missing"] = True
         return out
 
     try:
@@ -614,7 +659,7 @@ def probe_vulkan_egl() -> ProbeResult:
         detail_parts.append(f"egl({egl['source']}): {egl['error']}")
     detail = "; ".join(detail_parts)
 
-    vk_env = (os.environ.get("VK_DRIVER_FILES") or "").lower()
+    vk_env = (os.environ.get("VK_DRIVER_FILES") or os.environ.get("VK_ICD_FILENAMES") or "").lower()
     expected_hw = any(tok in vk_env for tok in ("freedreno", "turnip", "panfrost", "panvk"))
 
     if devices:
@@ -665,6 +710,18 @@ def probe_vulkan_egl() -> ProbeResult:
             remediation_id="vulkan_unavailable",
             remediation_en="Vulkan failed to initialize while EGL works; verify VK_DRIVER_FILES and Mesa Vulkan loader.",
             remediation_zh="EGL 可用但 Vulkan 初始化失败，请检查 VK_DRIVER_FILES 与 Vulkan Loader。",
+            metrics=metrics,
+        )
+
+    if not expected_hw and vk.get("loader_missing") and egl.get("loader_missing"):
+        return ProbeResult(
+            id="gpu.vulkan_egl_probe",
+            subsystem="gpu",
+            status=STATUS_INFO,
+            duration_ms=ms,
+            summary="Vulkan/EGL loader libraries not available in current Python environment",
+            detail=detail,
+            remediation_id="gpu_loader_unavailable",
             metrics=metrics,
         )
 

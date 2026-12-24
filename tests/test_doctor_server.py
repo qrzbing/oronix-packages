@@ -16,6 +16,7 @@ import unittest
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOCTOR_SRC = REPO_ROOT / "pkgs" / "doctor" / "src"
@@ -26,7 +27,8 @@ from oronix_doctor import cli, i18n, server  # noqa: E402
 
 EXPECTED_CSP = (
     "default-src 'self' 'unsafe-inline'; connect-src 'self'; "
-    "img-src 'self' data:; frame-ancestors 'none'"
+    "img-src 'self' data:; frame-ancestors 'none'; "
+    "base-uri 'none'; form-action 'none'; object-src 'none'"
 )
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -370,9 +372,54 @@ class TestDoctorServer(unittest.TestCase):
         data = json.loads(body.decode("utf-8"))
         self.assertTrue(data["ok"])
         self.assertFalse(data["running"])
+        self.assertEqual(data["default_lang"], "zh-CN")
         self.assertEqual(data["report"]["code"], "OX-A1B2C3")
         self.assertIn("gpu", data["profiles"])
         self.assertEqual({x["id"] for x in data["lab_tests"]}, set(FakeSchemaModule.LAB_TESTS))
+
+    def test_non_ascii_bearer_returns_401_and_socket_timeout_prevents_slowloris(self) -> None:
+        # Non-ASCII Authorization Bearer header must return 401 cleanly (never TypeError).
+        non_ascii_req = (
+            f"GET /api/state HTTP/1.1\r\n"
+            f"Host: 127.0.0.1:{self.srv.port}\r\n"
+            f"Authorization: Bearer "
+        ).encode("ascii") + b"\xe9\xe9\xe9\xe9\r\nConnection: close\r\n\r\n"
+        status, hdrs, body = raw_http_request(self.srv.port, non_ascii_req)
+        self.assertEqual(status, 401)
+        self._assert_security_headers(hdrs)
+        self.assertEqual(json.loads(body.decode("utf-8")), {"ok": False, "error": "unauthorized"})
+
+        # Default socket timeout is 5.0s; test shortened timeout for partial Content-Length & partial headers.
+        self.assertEqual(server._DoctorRequestHandler.timeout, 5.0)
+        with mock.patch.object(server._DoctorRequestHandler, "timeout", 0.15):
+            partial_body = (
+                f"POST /api/run HTTP/1.1\r\n"
+                f"Host: 127.0.0.1:{self.srv.port}\r\n"
+                f"Authorization: Bearer {self.srv.token}\r\n"
+                f"Content-Type: application/json\r\n"
+                f"Content-Length: 100\r\n\r\n"
+                f'{{"pro'
+            ).encode("ascii")
+            with socket.create_connection(("127.0.0.1", self.srv.port), timeout=2.0) as sock:
+                sock.settimeout(2.0)
+                sock.sendall(partial_body)
+                chunks: list[bytes] = []
+                while True:
+                    chunk = sock.recv(4096)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+            resp_raw = b"".join(chunks)
+            head, _, body_raw = resp_raw.partition(b"\r\n\r\n")
+            st = int(head.decode("latin-1").split("\r\n")[0].split()[1])
+            self.assertEqual(st, 408)
+            self.assertEqual(json.loads(body_raw.decode("utf-8")), {"ok": False, "error": "timeout"})
+
+            # Half-sent request header must disconnect cleanly without hanging.
+            with socket.create_connection(("127.0.0.1", self.srv.port), timeout=2.0) as sock2:
+                sock2.settimeout(2.0)
+                sock2.sendall(b"GET /api/state HTTP/1.1\r\nHost: 127.0.0.1")
+                self.assertEqual(sock2.recv(4096), b"")
 
     def test_host_dns_rebinding_protection(self) -> None:
         # Evil host on GET / -> 403
@@ -606,6 +653,37 @@ class TestDoctorServer(unittest.TestCase):
         )
         self.assertEqual(status, 401)
 
+        # Server with default_lang="en" propagates default_lang to /api/state and /api/report.txt.
+        en_srv = server.create_server(
+            self.engine.next_report,
+            engine_mod=self.engine,
+            schema_mod=FakeSchemaModule,
+            default_lang="en",
+        )
+        en_th = threading.Thread(target=en_srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+        en_th.start()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", en_srv.port, timeout=5.0)
+            try:
+                auth_h = {"Host": f"127.0.0.1:{en_srv.port}", "Authorization": f"Bearer {en_srv.token}"}
+                conn.request("GET", "/api/state", headers=auth_h)
+                r_st = conn.getresponse()
+                st_data = json.loads(r_st.read().decode("utf-8"))
+                self.assertEqual(r_st.status, 200)
+                self.assertEqual(st_data["default_lang"], "en")
+
+                conn.request("GET", "/api/report.txt", headers=auth_h)
+                r_txt = conn.getresponse()
+                txt_body = r_txt.read().decode("utf-8")
+                self.assertEqual(r_txt.status, 200)
+                self.assertIn("(en)", txt_body)
+            finally:
+                conn.close()
+        finally:
+            en_srv.shutdown()
+            en_srv.server_close()
+            en_th.join(timeout=3.0)
+
     def test_shutdown_endpoint_stops_server(self) -> None:
         base = self._auth_headers({"Content-Type": "application/json"})
         status, hdrs, body = self._req("POST", "/api/shutdown", headers=base, body=b"{}")
@@ -637,6 +715,10 @@ class TestUiHtmlAndI18nContract(unittest.TestCase):
         self.assertIn("viewLab", html)
         self.assertIn("reportModal", html)
         self.assertIn("prefers-color-scheme: dark", html)
+        self.assertIn("data.default_lang", html)
+        self.assertIn("if (!resp.ok)", html)
+        self.assertNotIn("wayland_down", html)
+        self.assertNotIn("pulse_down", html)
 
     def test_i18n_covers_all_frozen_ids(self) -> None:
         for pid in ALL_14_PROBES:
@@ -654,11 +736,13 @@ class TestUiHtmlAndI18nContract(unittest.TestCase):
             "uinput_fpc_ghost",
             "portal_dbus_down",
             "nix_cache_hijacked",
-            "wayland_down",
-            "pulse_down",
+            "wayland_connect_failed",
+            "pulse_connect_failed",
         ):
             self.assertTrue(i18n.get_remediation(rem, "zh-CN"))
             self.assertTrue(i18n.get_remediation(rem, "en"))
+        for dead in ("wayland_down", "pulse_down", "probe_crashed", "fonts_cjk_missing"):
+            self.assertNotIn(dead, i18n.REMEDIATIONS)
 
 
 class _FakeTTYStringIO(io.StringIO):

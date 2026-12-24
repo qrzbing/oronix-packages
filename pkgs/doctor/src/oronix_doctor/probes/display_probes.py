@@ -173,7 +173,7 @@ def probe_wayland_globals_dmabuf(
                     break
             # Cleanly destroy dmabuf proxy (op=0).
             sock.sendall(_wl_pack_msg(4, 0, b""))
-    except (OSError, EOFError, ValueError, RuntimeError) as exc:
+    except (OSError, EOFError, ValueError, RuntimeError, struct.error, IndexError) as exc:
         return ProbeResult(
             id="wayland.globals_dmabuf",
             subsystem="display",

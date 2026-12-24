@@ -33,6 +33,8 @@ pkgs.runCommand "oronix-doctor"
     cat > "$out/bin/oronix-doctor" <<EOF
     #!/bin/sh
     export PYTHONPATH="$out/share/oronix-doctor\''${PYTHONPATH:+:\$PYTHONPATH}"
+    export ORONIX_DOCTOR_LIBVULKAN="${pkgs.vulkan-loader}/lib/libvulkan.so.1"
+    export ORONIX_DOCTOR_LIBEGL="${pkgs.libglvnd}/lib/libEGL.so.1"
     exec ${pkgs.python3}/bin/python3 -m oronix_doctor "\$@"
     EOF
     chmod +x "$out/bin/oronix-doctor"

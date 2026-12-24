@@ -576,7 +576,7 @@ def probe_pci_proc_net(
 
 
 def probe_execmod(*, temp_dir: str | None = None) -> ProbeResult:
-    """#4 Verify file-backed MAP_PRIVATE mmap(PROT_READ) -> mprotect(PROT_READ|PROT_EXEC)."""
+    """#4 Verify CoW-dirtied file-backed MAP_PRIVATE mmap(RW) -> mprotect(RX) (SELinux FILE__EXECMOD)."""
     t0 = time.monotonic()
     page_sz = _page_size()
     mmap_fn, mprotect_fn, munmap_fn = _libc_memory_funcs()
@@ -590,7 +590,7 @@ def probe_execmod(*, temp_dir: str | None = None) -> ProbeResult:
         os.write(fd, b"\x00" * page_sz)
 
         ctypes.set_errno(0)
-        addr = mmap_fn(None, page_sz, PROT_READ, MAP_PRIVATE, fd, 0)
+        addr = mmap_fn(None, page_sz, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0)
         if addr is None or addr == MAP_FAILED:
             err = ctypes.get_errno()
             addr = None
@@ -599,12 +599,15 @@ def probe_execmod(*, temp_dir: str | None = None) -> ProbeResult:
                 subsystem="janux",
                 status=STATUS_FAIL,
                 duration_ms=int((time.monotonic() - t0) * 1000),
-                summary=f"mmap(PROT_READ, MAP_PRIVATE) failed ({_errno_name(err)})",
+                summary=f"mmap(PROT_READ|PROT_WRITE, MAP_PRIVATE) failed ({_errno_name(err)})",
                 remediation_id="janux_execmod_denied",
                 remediation_en="File-backed mmap failed in temp directory.",
                 remediation_zh="临时目录文件 mmap 失败。",
                 metrics={"page_size": page_sz, "mmap_errno": _errno_name(err)},
             )
+
+        # Dirty private file page to trigger CoW (anon_vma) so selinux_file_mprotect checks FILE__EXECMOD.
+        ctypes.c_uint8.from_address(addr).value = 0x55
 
         ctypes.set_errno(0)
         rc = mprotect_fn(addr, page_sz, PROT_READ | PROT_EXEC)
@@ -621,7 +624,7 @@ def probe_execmod(*, temp_dir: str | None = None) -> ProbeResult:
                 remediation_id="janux_execmod_denied",
                 remediation_en="mprotect(RX) failed; check that /tmp is not mounted noexec and Oronix janux execmod handling is active.",
                 remediation_zh="文件映射 mprotect(PROT_READ|PROT_EXEC) 被拒（可能受 SELinux execmod 或 noexec /tmp 限制），请检查 Oronix 版本。",
-                metrics={"page_size": page_sz, "mprotect_errno": _errno_name(err)},
+                metrics={"page_size": page_sz, "cow_dirty": True, "mprotect_errno": _errno_name(err)},
             )
 
         return ProbeResult(
@@ -629,9 +632,9 @@ def probe_execmod(*, temp_dir: str | None = None) -> ProbeResult:
             subsystem="janux",
             status=STATUS_PASS,
             duration_ms=ms,
-            summary=f"file-backed mmap(R) -> mprotect(RX) ok ({page_sz}B)",
+            summary=f"file-backed CoW mmap(RW) -> mprotect(RX) ok ({page_sz}B)",
             remediation_id="ok",
-            metrics={"page_size": page_sz},
+            metrics={"page_size": page_sz, "cow_dirty": True},
         )
     except OSError as exc:
         return ProbeResult(

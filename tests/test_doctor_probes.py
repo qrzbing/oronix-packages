@@ -42,7 +42,13 @@ from oronix_doctor.probes.display_probes import (
     probe_xwayland_display,
 )
 from oronix_doctor.probes.env_probes import parse_nix_substituters, probe_env_fonts_nix_sandbox
-from oronix_doctor.probes.gpu_probes import probe_device_nodes, probe_icd_zink_shim
+from oronix_doctor.probes.gpu_probes import (
+    _probe_egl_via_ctypes,
+    _probe_vulkan_via_ctypes,
+    probe_device_nodes,
+    probe_icd_zink_shim,
+    probe_vulkan_egl,
+)
 from oronix_doctor.probes.io_probes import (
     PA_CHAN_CTRL,
     PA_CMD_AUTH,
@@ -258,7 +264,38 @@ class TestJanuxProbes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             res = probe_execmod(temp_dir=td)
             self.assertEqual(res.status, STATUS_PASS, res.detail)
+            self.assertTrue(res.metrics.get("cow_dirty"))
             self.assertEqual(os.listdir(td), [])
+
+        # Verify mmap uses PROT_READ|PROT_WRITE and dirties byte 0 to 0x55 before mprotect(RX).
+        import ctypes
+        from oronix_doctor.probes import janux_probes as jp
+
+        page_sz = jp._page_size()
+        backing = ctypes.create_string_buffer(page_sz)
+        observed: dict[str, object] = {}
+
+        def fake_mmap(addr: object, length: int, prot: int, flags: int, fd: int, off: int) -> int:
+            observed["mmap_prot"] = prot
+            observed["mmap_flags"] = flags
+            return ctypes.addressof(backing)
+
+        def fake_mprotect(addr: int, length: int, prot: int) -> int:
+            observed["dirty_byte_at_mprotect"] = ctypes.c_uint8.from_address(addr).value
+            observed["mprotect_prot"] = prot
+            return 0
+
+        def fake_munmap(addr: int, length: int) -> int:
+            return 0
+
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.object(jp, "_libc_memory_funcs", return_value=(fake_mmap, fake_mprotect, fake_munmap)):
+                res = probe_execmod(temp_dir=td)
+            self.assertEqual(res.status, STATUS_PASS, res.detail)
+            self.assertEqual(observed["mmap_prot"], jp.PROT_READ | jp.PROT_WRITE)
+            self.assertEqual(observed["mmap_flags"], jp.MAP_PRIVATE)
+            self.assertEqual(observed["dirty_byte_at_mprotect"], 0x55)
+            self.assertEqual(observed["mprotect_prot"], jp.PROT_READ | jp.PROT_EXEC)
 
     def test_pci_proc_net_real_and_failure(self) -> None:
         res = probe_pci_proc_net()
@@ -345,6 +382,113 @@ class TestGpuProbes(unittest.TestCase):
                 res_shim = probe_icd_zink_shim(runtime_dir=rt_dir, icd_dir=icd_dir)
             self.assertEqual(res_shim.status, STATUS_FAIL)
             self.assertEqual(res_shim.remediation_id, "zinkkopper_load_failed")
+
+    def test_icd_zink_shim_stock_mesa_no_false_panvk_warn(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            rt_dir = os.path.join(td, "rt")
+            icd_dir = os.path.join(td, "icd.d")
+            mesa_lib = os.path.join(td, "0000-mesa-25.0", "lib")
+            os.makedirs(rt_dir)
+            os.makedirs(icd_dir)
+            os.makedirs(mesa_lib)
+
+            for fname, soname in (
+                ("panfrost_icd.aarch64.json", "libvulkan_panfrost.so"),
+                ("freedreno_icd.aarch64.json", "libvulkan_freedreno.so"),
+                ("lvp_icd.aarch64.json", "libvulkan_lvp.so"),
+            ):
+                so_path = os.path.join(mesa_lib, soname)
+                open(so_path, "wb").close()
+                with open(os.path.join(icd_dir, fname), "w", encoding="utf-8") as fh:
+                    json.dump({"ICD": {"library_path": so_path}}, fh)
+
+            open(os.path.join(rt_dir, "wl-dmabuf"), "wb").close()
+
+            # Default stock Mesa + wl-dmabuf + no PANVK_KBASE_DRI3 -> PASS (must NOT warn panvk_dri3_mismatch).
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("VK_DRIVER_FILES", None)
+                os.environ.pop("VK_ICD_FILENAMES", None)
+                os.environ.pop("PANVK_KBASE_DRI3", None)
+                res_stock = probe_icd_zink_shim(runtime_dir=rt_dir, icd_dir=icd_dir)
+            self.assertEqual(res_stock.status, STATUS_PASS, res_stock.detail)
+            self.assertNotEqual(res_stock.remediation_id, "panvk_dri3_mismatch")
+
+            # Explicit .oronix-gpu-driver pointing to panfrost_icd.* -> DOES warn panvk_dri3_mismatch.
+            marker = os.path.join(icd_dir, ".oronix-gpu-driver")
+            with open(marker, "w", encoding="utf-8") as fh:
+                fh.write("panfrost_icd.aarch64.json\n")
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("VK_DRIVER_FILES", None)
+                os.environ.pop("VK_ICD_FILENAMES", None)
+                os.environ.pop("PANVK_KBASE_DRI3", None)
+                res_marker = probe_icd_zink_shim(runtime_dir=rt_dir, icd_dir=icd_dir)
+            self.assertEqual(res_marker.status, STATUS_WARN)
+            self.assertEqual(res_marker.remediation_id, "panvk_dri3_mismatch")
+            os.unlink(marker)
+
+            # Resolved library_path containing -panvk-oronix- -> DOES warn panvk_dri3_mismatch.
+            panvk_lib = os.path.join(td, "abcd-panvk-oronix-1.0", "lib")
+            os.makedirs(panvk_lib)
+            panvk_so = os.path.join(panvk_lib, "libvulkan_panfrost.so")
+            open(panvk_so, "wb").close()
+            with open(os.path.join(icd_dir, "panfrost_icd.aarch64.json"), "w", encoding="utf-8") as fh:
+                json.dump({"ICD": {"library_path": panvk_so}}, fh)
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("VK_DRIVER_FILES", None)
+                os.environ.pop("VK_ICD_FILENAMES", None)
+                os.environ.pop("PANVK_KBASE_DRI3", None)
+                res_store = probe_icd_zink_shim(runtime_dir=rt_dir, icd_dir=icd_dir)
+            self.assertEqual(res_store.status, STATUS_WARN)
+            self.assertEqual(res_store.remediation_id, "panvk_dri3_mismatch")
+
+    def test_vulkan_egl_ctypes_env_override_and_loader_missing_info(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            fake_vk = os.path.join(td, "libvulkan.so.1")
+            fake_egl = os.path.join(td, "libEGL.so.1")
+            open(fake_vk, "wb").close()
+            open(fake_egl, "wb").close()
+
+            calls_vk: list[str] = []
+
+            def fail_cdll(path: str) -> object:
+                calls_vk.append(path)
+                raise OSError("not found")
+
+            with mock.patch.dict(os.environ, {"ORONIX_DOCTOR_LIBVULKAN": fake_vk}, clear=False):
+                with mock.patch("ctypes.CDLL", side_effect=fail_cdll):
+                    out_vk = _probe_vulkan_via_ctypes()
+            self.assertEqual(calls_vk, [fake_vk, "libvulkan.so.1"])
+            self.assertTrue(out_vk.get("loader_missing"))
+
+            calls_egl: list[str] = []
+
+            def fail_egl_cdll(path: str) -> object:
+                calls_egl.append(path)
+                raise OSError("not found")
+
+            with mock.patch.dict(os.environ, {"ORONIX_DOCTOR_LIBEGL": fake_egl}, clear=False):
+                with mock.patch("ctypes.CDLL", side_effect=fail_egl_cdll):
+                    out_egl = _probe_egl_via_ctypes()
+            self.assertEqual(calls_egl, [fake_egl, "libEGL.so.1"])
+            self.assertTrue(out_egl.get("loader_missing"))
+
+        # Missing loaders + WAYLAND_DISPLAY set + no hardware VK_DRIVER_FILES -> INFO (not FAIL).
+        with mock.patch("shutil.which", return_value=None), mock.patch("ctypes.CDLL", side_effect=OSError("missing")):
+            with mock.patch.dict(os.environ, {"WAYLAND_DISPLAY": "wayland-0"}, clear=False):
+                os.environ.pop("VK_DRIVER_FILES", None)
+                os.environ.pop("VK_ICD_FILENAMES", None)
+                res_info = probe_vulkan_egl()
+            self.assertEqual(res_info.status, STATUS_INFO)
+            self.assertEqual(res_info.remediation_id, "gpu_loader_unavailable")
+
+            # With explicit hardware VK_DRIVER_FILES -> still FAIL.
+            with mock.patch.dict(
+                os.environ,
+                {"WAYLAND_DISPLAY": "wayland-0", "VK_DRIVER_FILES": "/run/opengl-driver/share/vulkan/icd.d/freedreno_icd.aarch64.json"},
+                clear=False,
+            ):
+                res_fail = probe_vulkan_egl()
+            self.assertEqual(res_fail.status, STATUS_FAIL)
 
     def test_vulkan_egl_probe_isolated_does_not_crash(self) -> None:
         rep = run_probes(probe_ids=["gpu.vulkan_egl_probe"])
@@ -596,12 +740,15 @@ class TestIoAndPortalProbes(unittest.TestCase):
                 with open(os.path.join(caps, "abs"), "w", encoding="utf-8") as fh:
                     fh.write(_format_sysfs_bits(abs_bits) + "\n")
 
-            # 1. Normal desktop keyboard + USB tablet (ABS_X/ABS_Y, 0 gamepad keys) -> INFO (no false WARN/gamepad)
+            # 1. Normal desktop keyboard + USB tablet + keyless/axisless switch/jack nodes -> INFO (no false WARN/gamepad)
             _add_ev(0, "AT Translated Set 2 keyboard", [1, 2, 3, 28, 30], [])
             _add_ev(9, "QEMU USB Tablet", [0x110], [0x00, 0x01])
+            _add_ev(10, "Headphone Jack", [], [])
+            _add_ev(11, "Lid Switch", [], [])
             r_kb = probe_input_vinput_devices(sys_input_dir=sys_in, dev_input_dir=dev_in)
-            self.assertEqual(r_kb.status, STATUS_INFO)
+            self.assertEqual(r_kb.status, STATUS_INFO, r_kb.detail)
             self.assertEqual(r_kb.metrics["gamepad_count"], 0)
+            self.assertEqual(r_kb.metrics["ghost_count"], 0)
 
             # 2. Real gamepad -> PASS
             _add_ev(1, "Oronix Virtual Gamepad", [0x130, 0x131, 0x133, 0x134, 0x13A, 0x13B], [0x00, 0x01, 0x03, 0x04])
@@ -857,6 +1004,13 @@ class TestEngineIsolationSecurityAndLab(unittest.TestCase):
             os.mkfifo(facts_path)
             self.assertIsNone(read_host_facts(runtime_dir=td))
 
+            # 6. Non-standard JSON NaN / Infinity -> rejected
+            os.unlink(facts_path)
+            for bad_json in ('{"schemaVersion":1,"sdkInt":NaN}', '{"schemaVersion":1,"sdkInt":Infinity}'):
+                with open(facts_path, "w", encoding="utf-8") as fh:
+                    fh.write(bad_json)
+                self.assertIsNone(read_host_facts(runtime_dir=td))
+
     def test_atomic_artifacts_and_bridge_payload_bounds(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             home_dir = os.path.join(td, "home")
@@ -927,6 +1081,20 @@ class TestEngineIsolationSecurityAndLab(unittest.TestCase):
                     self.assertFalse(res["ok"])
                     self.assertEqual(res["status"], STATUS_SKIP)
                     self.assertTrue(res["summary_en"] and res["summary_zh"])
+
+        # Custom probe_ids must mark report.profile == "custom" even with default profile="all".
+        rep_custom = run_probes(probe_ids=["janux.execmod"])
+        self.assertEqual(rep_custom.profile, "custom")
+
+        # OSError launching vkcube / glmark2 / zenity_ime returns structured FAIL instead of raising.
+        with mock.patch("shutil.which", return_value="/usr/bin/fake-tool"), mock.patch(
+            "subprocess.run", side_effect=OSError("exec format error")
+        ):
+            for lid in ("vkcube", "glmark2", "zenity_ime"):
+                res = run_lab_test(lid, timeout_sec=1.0)
+                self.assertFalse(res["ok"])
+                self.assertEqual(res["status"], STATUS_FAIL)
+                self.assertIn("exec format error", res["output"])
 
 
 if __name__ == "__main__":

@@ -590,8 +590,8 @@ details.subsys > summary::-webkit-details-marker { display: none; }
         uinput_fpc_ghost: "检测到幽灵手柄设备（如 uinput-fpc），请在输入设置过滤或更新 Oronix。",
         portal_dbus_down: "D-Bus Portal 未就绪，请重启实例或手动复制终端链接。",
         nix_cache_hijacked: "Nix 缓存返回异常，请完成网络认证或检查代理设置。",
-        wayland_down: "无法连接 Wayland 合成器，请返回 Oronix 重启实例。",
-        pulse_down: "PulseAudio 服务无响应，请检查音频开关并重启实例。"
+        wayland_connect_failed: "无法连接 Wayland 合成器，请返回 Oronix 重启实例。",
+        pulse_connect_failed: "PulseAudio 服务无响应，请检查音频开关并重启实例。"
       }
     },
     "en": {
@@ -683,15 +683,16 @@ details.subsys > summary::-webkit-details-marker { display: none; }
         uinput_fpc_ghost: "Ghost gamepad (e.g. uinput-fpc) detected; filter it or update Oronix.",
         portal_dbus_down: "D-Bus Portal unavailable; restart instance or copy the terminal URL.",
         nix_cache_hijacked: "Nix cache returned invalid content; check Wi-Fi login or proxy.",
-        wayland_down: "Wayland compositor unreachable; restart this instance in Oronix.",
-        pulse_down: "PulseAudio unreachable; verify audio setting and restart instance."
+        wayland_connect_failed: "Wayland compositor unreachable; restart this instance in Oronix.",
+        pulse_connect_failed: "PulseAudio unreachable; verify audio setting and restart instance."
       }
     }
   };
 
   let authToken = "";
   let lang = (navigator.language || "").toLowerCase().startsWith("zh") ? "zh-CN" : "en";
-  let state = { report: null, lab_tests: [], running: false };
+  let langUserSet = false;
+  let state = { report: null, lab_tests: [], running: false, default_lang: "" };
   let activeTab = "check";
   let busy = false;
   let hasLabOutput = false;
@@ -1007,6 +1008,10 @@ details.subsys > summary::-webkit-details-marker { display: none; }
         return;
       }
       const data = await resp.json();
+      if (!langUserSet && data.default_lang && I18N[data.default_lang]) {
+        lang = data.default_lang;
+      }
+      state.default_lang = data.default_lang || lang;
       state.report = data.report;
       state.lab_tests = data.lab_tests || [];
       setBusy(!!data.running);
@@ -1054,6 +1059,12 @@ details.subsys > summary::-webkit-details-marker { display: none; }
       });
       if (resp.status === 409) { showToast(dict().busy); return; }
       const data = await resp.json();
+      if (!resp.ok) {
+        const msg = dict().errPrefix + (data.error || ("HTTP " + resp.status));
+        consoleEl.textContent = msg;
+        showToast(msg);
+        return;
+      }
       const summary = lang === "zh-CN" ? (data.summary_zh || data.summary_en || "") : (data.summary_en || data.summary_zh || "");
       const lines = [
         "lab_id: " + (data.lab_id || labId),
@@ -1137,6 +1148,7 @@ details.subsys > summary::-webkit-details-marker { display: none; }
   }
 
   document.getElementById("langBtn").addEventListener("click", function () {
+    langUserSet = true;
     lang = lang === "zh-CN" ? "en" : "zh-CN";
     renderAll();
   });

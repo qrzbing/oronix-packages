@@ -329,6 +329,10 @@ def _run_inproc_probe(probe_id: str, *, runtime_dir: str | None) -> ProbeResult:
     return ProbeResult.from_dict(run_probe_child(probe_id))
 
 
+def _reject_json_constant(token: str) -> Any:
+    raise ValueError(f"non-standard JSON constant: {token}")
+
+
 def read_host_facts(runtime_dir: str | None = None) -> dict[str, Any] | None:
     """Safely read Phase D2 /run/user/0/oronix-host-facts.json (O_NOFOLLOW + S_ISREG + <=16 KiB + schemaVersion==1)."""
     rt_dir = runtime_dir if runtime_dir is not None else (os.environ.get("XDG_RUNTIME_DIR") or "/run/user/0")
@@ -352,7 +356,7 @@ def read_host_facts(runtime_dir: str | None = None) -> dict[str, Any] | None:
             total += len(part)
         if total == 0 or total > MAX_HOST_FACTS_BYTES:
             return None
-        parsed = json.loads(b"".join(chunks).decode("utf-8"))
+        parsed = json.loads(b"".join(chunks).decode("utf-8"), parse_constant=_reject_json_constant)
     except (OSError, UnicodeDecodeError, ValueError):
         return None
     finally:
@@ -421,7 +425,7 @@ def run_probes(
             if pid not in PROBE_REGISTRY:
                 raise ValueError(f"Unknown probe ID: {pid!r}")
             selected.append(pid)
-        effective_profile = profile if profile in PROFILES else "custom"
+        effective_profile = "custom" if selected else (profile if profile in PROFILES else "custom")
     else:
         if profile not in PROFILES:
             raise ValueError(f"Unknown profile: {profile!r}")
@@ -744,6 +748,17 @@ def run_lab_test(lab_id: str, timeout_sec: float | None = None) -> dict[str, Any
                 summary_en=f"vkcube rendered continuously for {timeout:.0f}s without crashing.",
                 summary_zh=f"vkcube 连续渲染 {timeout:.0f} 秒未崩溃。",
             )
+        except OSError as exc:
+            return _lab_result(
+                lab_id,
+                ok=False,
+                status=STATUS_FAIL,
+                exit_code=None,
+                t0=t0,
+                output=str(exc),
+                summary_en=f"Failed to launch vkcube: {exc}",
+                summary_zh=f"启动 vkcube 失败：{exc}",
+            )
 
     if lab_id == "glmark2":
         exe = shutil.which("glmark2-wayland") or shutil.which("glmark2")
@@ -801,6 +816,17 @@ def run_lab_test(lab_id: str, timeout_sec: float | None = None) -> dict[str, Any
                 output=out,
                 summary_en="glmark2 hit time limit" + (" (FPS recorded)." if has_fps else " without FPS output."),
                 summary_zh="glmark2 达到时长上限" + ("（已输出帧率）。" if has_fps else "（未输出帧率）。"),
+            )
+        except OSError as exc:
+            return _lab_result(
+                lab_id,
+                ok=False,
+                status=STATUS_FAIL,
+                exit_code=None,
+                t0=t0,
+                output=str(exc),
+                summary_en=f"Failed to launch glmark2: {exc}",
+                summary_zh=f"启动 glmark2 失败：{exc}",
             )
 
     if lab_id == "audio_beep":
@@ -968,6 +994,17 @@ def run_lab_test(lab_id: str, timeout_sec: float | None = None) -> dict[str, Any
             output="",
             summary_en=f"{tool_name} dialog timed out after {timeout:.0f}s.",
             summary_zh=f"{tool_name} 对话框等待输入超时（{timeout:.0f} 秒）。",
+        )
+    except OSError as exc:
+        return _lab_result(
+            lab_id,
+            ok=False,
+            status=STATUS_FAIL,
+            exit_code=None,
+            t0=t0,
+            output=str(exc),
+            summary_en=f"Failed to launch {tool_name}: {exc}",
+            summary_zh=f"启动 {tool_name} 失败：{exc}",
         )
 
 

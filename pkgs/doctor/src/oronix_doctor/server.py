@@ -6,6 +6,7 @@ import hmac
 import json
 import re
 import secrets
+import sys
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,7 +26,8 @@ SECURITY_HEADERS: tuple[tuple[str, str], ...] = (
     (
         "Content-Security-Policy",
         "default-src 'self' 'unsafe-inline'; connect-src 'self'; "
-        "img-src 'self' data:; frame-ancestors 'none'",
+        "img-src 'self' data:; frame-ancestors 'none'; "
+        "base-uri 'none'; form-action 'none'; object-src 'none'",
     ),
 )
 
@@ -177,11 +179,18 @@ class DoctorServer(ThreadingHTTPServer):
         finally:
             self._run_lock.release()
 
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        _, exc, _ = sys.exc_info()
+        if isinstance(exc, (BrokenPipeError, ConnectionResetError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
 
 class _DoctorRequestHandler(BaseHTTPRequestHandler):
     server: DoctorServer
     server_version = "oronix-doctor"
     sys_version = ""
+    timeout = 5.0
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         return
@@ -246,7 +255,7 @@ class _DoctorRequestHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "unauthorized"})
             return False
         provided = auth[len("Bearer ") :]
-        if not hmac.compare_digest(provided, self.server.token):
+        if not hmac.compare_digest(provided.encode("utf-8"), self.server.token.encode("utf-8")):
             self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "unauthorized"})
             return False
         return True
@@ -296,7 +305,12 @@ class _DoctorRequestHandler(BaseHTTPRequestHandler):
             )
             return None
 
-        raw = self.rfile.read(length) if length > 0 else b""
+        try:
+            raw = self.rfile.read(length) if length > 0 else b""
+        except TimeoutError:
+            self.close_connection = True
+            self._send_json(HTTPStatus.REQUEST_TIMEOUT, {"ok": False, "error": "timeout"})
+            return None
         if len(raw) > MAX_POST_BYTES:
             self._send_json(
                 HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
@@ -348,6 +362,7 @@ class _DoctorRequestHandler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "running": self.server.is_running,
+                    "default_lang": self.server.default_lang,
                     "report": _report_to_dict(report),
                     "profiles": _serialize_profiles(self.server.profiles),
                     "lab_tests": _serialize_lab_tests(self.server.lab_tests),
@@ -368,7 +383,7 @@ class _DoctorRequestHandler(BaseHTTPRequestHandler):
             return
         langs = query.get("lang")
         if langs is None:
-            lang = i18n.DEFAULT_LANG
+            lang = self.server.default_lang
         elif len(langs) == 1 and langs[0] in i18n.SUPPORTED_LANGS:
             lang = langs[0]
         else:

@@ -123,25 +123,21 @@ REMEDIATIONS: dict[str, dict[str, str]] = {
         "zh-CN": "检测到 MOZ_SHM_NO_SEALS=1，请在实例环境变量中移除它，以免触发 Firefox≥155 崩溃。",
         "en": "MOZ_SHM_NO_SEALS=1 is set; remove it from instance env vars to avoid Firefox>=155 crashes.",
     },
-    "robust_list_missing": {
+    "robust_list_failed": {
         "zh-CN": "Janux robust_list 系统调用不可用，请升级 Oronix APK 并重启实例。",
         "en": "Janux robust_list syscall unavailable; upgrade Oronix APK and restart the instance.",
     },
-    "pci_proc_net_issue": {
+    "janux_procfs_denied": {
         "zh-CN": "PCI 或 /proc/net/tcp 探测异常，请在 Oronix 中重启实例并检查兼容层版本。",
         "en": "PCI or /proc/net/tcp check failed; restart the instance and verify Oronix version.",
     },
-    "execmod_blocked": {
+    "janux_execmod_denied": {
         "zh-CN": "文件页可执行权限受限（影响 JIT/Box64），请在 Oronix 设置检查兼容沙盒与 APK 版本。",
         "en": "File PROT_EXEC blocked (impacts JIT/Box64); check sandbox settings and Oronix APK version.",
     },
-    "glibc_musl_conflict": {
+    "musl_rootfs_residue": {
         "zh-CN": "检测到非 glibc/Alpine 残留文件，请重建或修复当前 Nix 实例根文件系统。",
         "en": "Non-glibc/Alpine artifacts detected; repair or recreate this Nix instance.",
-    },
-    "gpu_device_nodes_missing": {
-        "zh-CN": "未发现硬件 GPU 设备节点，当前可能处于软件渲染；可在 Oronix → 实例设置 → 图形模式 核查。",
-        "en": "No hardware GPU device node found (software rendering likely); check Oronix → Instance Settings → Graphics.",
     },
     "zinkkopper_relr_crash": {
         "zh-CN": "libzinkkopper.so 加载崩溃（疑似 RELR 兼容问题），请升级 Oronix APK 或在 实例设置 → 图形模式 暂时关闭 Zink。",
@@ -151,27 +147,27 @@ REMEDIATIONS: dict[str, dict[str, str]] = {
         "zh-CN": "未找到有效 Vulkan ICD 配置，请在 Oronix → 实例设置 → 图形模式 重新选择驱动并重启实例。",
         "en": "No valid Vulkan ICD found; re-select GPU driver in Oronix → Instance Settings → Graphics and restart.",
     },
-    "dmabuf_panvk_mismatch": {
+    "panvk_dri3_mismatch": {
         "zh-CN": "wl-dmabuf 标记与 PANVK_KBASE_DRI3 配置不一致，请重启实例或检查 图形模式 设置。",
         "en": "wl-dmabuf marker mismatches PANVK_KBASE_DRI3; restart the instance or check Graphics settings.",
     },
-    "vulkan_egl_failed": {
+    "gpu_vulkan_egl_failed": {
         "zh-CN": "Vulkan/EGL 初始化失败，请在 Oronix → 实例设置 → 图形模式 切换渲染后端，或进入 日志 → 一键上报。",
         "en": "Vulkan/EGL init failed; switch renderer in Oronix → Instance Settings → Graphics or use Logs → One-tap Report.",
     },
-    "wayland_down": {
+    "wayland_connect_failed": {
         "zh-CN": "无法连接 Wayland 合成器，请返回 Oronix 主页重启当前实例。",
         "en": "Cannot reach Wayland compositor; return to Oronix home and restart this instance.",
     },
-    "wayland_dmabuf_missing": {
+    "wayland_dmabuf_mismatch": {
         "zh-CN": "Wayland 未暴露 linux-dmabuf v3，硬解与零拷贝可能降级；请在 Oronix → 实例设置 → 图形模式 检查。",
         "en": "Wayland linux-dmabuf v3 unavailable; hardware acceleration may fall back. Check Instance Settings → Graphics.",
     },
-    "xwayland_down": {
+    "xwayland_connect_failed": {
         "zh-CN": "XWayland 握手失败，X11 应用可能无法启动；请在 Oronix 中重启实例并核查日志。",
         "en": "XWayland handshake failed; X11 apps may not launch. Restart the instance and inspect logs.",
     },
-    "pulse_down": {
+    "pulse_connect_failed": {
         "zh-CN": "PulseAudio 服务无响应，请在 Oronix 设置确认音频开关已启用并重启实例。",
         "en": "PulseAudio server unreachable; confirm audio is enabled in Oronix settings and restart.",
     },
@@ -183,13 +179,9 @@ REMEDIATIONS: dict[str, dict[str, str]] = {
         "zh-CN": "D-Bus Portal 未就绪，浏览器自动拉起与文件选择器可能失效；请重启实例，或手动复制终端中的体检地址。",
         "en": "D-Bus Portal unavailable (browser launch & file chooser may fail); restart instance or copy the URL manually.",
     },
-    "xdg_open_missing": {
+    "portal_xdg_open_missing": {
         "zh-CN": "未找到 xdg-open 桥接脚本，请升级 Oronix APK 或手动在浏览器打开终端输出的链接。",
         "en": "xdg-open bridge missing; update Oronix APK or open the terminal URL manually.",
-    },
-    "fonts_cjk_missing": {
-        "zh-CN": "中文字体匹配异常，建议在应用商店重新安装中文字体预设或执行 fc-cache -fv。",
-        "en": "CJK font fallback issue; reinstall the CJK fonts preset or run fc-cache -fv.",
     },
     "nix_cache_hijacked": {
         "zh-CN": "Nix 二进制缓存返回异常（疑似校园网认证页或代理劫持），请先完成网络登录或在 Oronix 设置检查代理。",
@@ -202,10 +194,6 @@ REMEDIATIONS: dict[str, dict[str, str]] = {
     "probe_timeout": {
         "zh-CN": "探针执行超时，系统可能正高负载或驱动卡死；请稍后重测并在 Oronix → 日志 → 一键上报。",
         "en": "Probe timed out (system busy or driver hung); retry later or submit via Oronix → Logs → One-tap Report.",
-    },
-    "probe_crashed": {
-        "zh-CN": "隔离探针异常退出（如 SIGSEGV/SIGSYS），请记下上报码并前往 Oronix → 日志 → 一键上报。",
-        "en": "Isolated probe crashed (e.g. SIGSEGV/SIGSYS); note the code and submit via Oronix → Logs → One-tap Report.",
     },
 }
 

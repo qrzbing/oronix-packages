@@ -92,6 +92,10 @@
               set -euo pipefail
               test -x "${ps.doctor}/bin/oronix-doctor"
               sh -n "${ps.doctor}/bin/oronix-doctor"
+              libvk="$(sed -n 's/^export ORONIX_DOCTOR_LIBVULKAN="\(.*\)"$/\1/p' "${ps.doctor}/bin/oronix-doctor")"
+              libegl="$(sed -n 's/^export ORONIX_DOCTOR_LIBEGL="\(.*\)"$/\1/p' "${ps.doctor}/bin/oronix-doctor")"
+              test -n "$libvk" && test -f "$libvk"
+              test -n "$libegl" && test -f "$libegl"
 
               desktop="${ps.doctor}/share/applications/oronix-doctor.desktop"
               test -f "$desktop"

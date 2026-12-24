@@ -436,7 +436,7 @@ def probe_audio_pulse_tcp(
             remediation_zh="PulseAudio 认证被拒（Cookie 不匹配），请重启实例以同步宿主与容器的音频 Cookie。",
             metrics=metrics,
         )
-    except (OSError, EOFError, ValueError, RuntimeError, TimeoutError) as exc:
+    except (OSError, EOFError, ValueError, RuntimeError, TimeoutError, struct.error, IndexError) as exc:
         return ProbeResult(
             id="audio.pulse_tcp",
             subsystem="io",
@@ -552,12 +552,12 @@ def probe_input_vinput_devices(
         is_vinput_like = any(tok in low_name for tok in _VINPUT_HINT_TOKENS)
         has_no_axes = len(gp_axes) == 0
 
-        # Flag fingerprint/uinput ghost devices or axis-less devices with <2 standard gamepad keys
-        # (without flagging regular desktop keyboards/power buttons that expose 0 gamepad keys & non-empty normal keys).
+        # Flag fingerprint/uinput ghost devices, virtual-input-named axisless nodes, or nodes with
+        # a single stray gamepad button (without flagging switches/jacks that expose key=0, abs=0).
         is_ghost = bool(
             is_ghost_name
             or (has_no_axes and 0 < len(gp_keys) < 2)
-            or (has_no_axes and len(gp_keys) == 0 and (len(key_bits) == 0 or is_vinput_like))
+            or (has_no_axes and len(gp_keys) == 0 and is_vinput_like)
         )
         # Tablets/touchscreens expose ABS_X/ABS_Y with 0 gamepad buttons, so require >=2 gamepad keys.
         is_gamepad = not is_ghost and (
@@ -884,7 +884,7 @@ def probe_portal_dbus_chooser(
         (owned_val,) = struct.unpack_from(owner_reply["endian"] + "I", owner_reply["body"], 0)
         portal_owned = owned_val == 1
         metrics["portal_owned"] = portal_owned
-    except (OSError, EOFError, ValueError, PermissionError, RuntimeError, TimeoutError) as exc:
+    except (OSError, EOFError, ValueError, PermissionError, RuntimeError, TimeoutError, struct.error, IndexError) as exc:
         return ProbeResult(
             id="portal.dbus_chooser",
             subsystem="portal",
