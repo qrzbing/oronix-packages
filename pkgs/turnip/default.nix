@@ -72,6 +72,7 @@ let
         cat > "$out/share/vulkan/icd.d/freedreno_icd.aarch64.json" <<EOF
         {"file_format_version":"1.0.0","ICD":{"library_path":"$out/lib/libvulkan_freedreno.so","api_version":"$api_ver"}}
         EOF
+        printf 'freedreno_icd.aarch64.json\n' > "$out/share/vulkan/icd.d/.oronix-gpu-driver"
         : > "$out/share/vulkan/icd.d/.oronix-turnip"
         rm -rf "$tmpdir"
         runHook postInstall

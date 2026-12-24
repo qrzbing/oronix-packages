@@ -97,6 +97,24 @@ jobs:
           PY
           )
 
+          mapfile -t panvk_pkg_attrs < <(python3 - <<'PY'
+          import json
+          d = json.load(open("drivers/drivers.json", encoding="utf-8"))
+          for entry in d.get("families", {}).get("panvk", {}).get("latest", {}).values():
+              if entry.get("guest") is not None:
+                  print(entry["flakeAttr"])
+          PY
+          )
+
+          mapfile -t panvk_gl_attrs < <(python3 - <<'PY'
+          import json
+          d = json.load(open("drivers/drivers.json", encoding="utf-8"))
+          for entry in d.get("families", {}).get("panvk", {}).get("latest", {}).values():
+              if entry.get("guest") is not None:
+                  print(entry["openglDriverAttr"])
+          PY
+          )
+
           # Build ONLY lightweight Oronix derivations (never push large upstream packages
           # like blender/krita/vscodium/llama-cpp-vulkan that already live on cache.nixos.org).
           attrs=(
@@ -106,6 +124,8 @@ jobs:
             box64-wine
             steam-arm64
             "${turnip_attrs[@]}"
+            "${panvk_pkg_attrs[@]}"
+            "${panvk_gl_attrs[@]}"
           )
 
           refs=()
@@ -117,6 +137,52 @@ jobs:
           mapfile -t outs < <(nix build --no-link --print-out-paths "${refs[@]}")
           printf 'Built:\n'
           printf '  %s\n' "${outs[@]}"
+
+          # ARM64 dynamic-linking & RTLD_NOW symbol gate for PanVK before pushing to Cachix.
+          # Runs inside locked nixpkgs glibc/python3 so host Ubuntu glibc never mismatches.
+          if [ "${#panvk_pkg_attrs[@]}" -eq 0 ]; then
+            echo "ERROR: No PanVK guest variants found in drivers/drivers.json" >&2
+            exit 1
+          fi
+          panvk_verify_paths=()
+          for attr in "${panvk_pkg_attrs[@]}" "${panvk_gl_attrs[@]}"; do
+            panvk_verify_paths+=("$(nix build --no-link --print-out-paths ".#packages.aarch64-linux.${attr}")")
+          done
+          nix shell --inputs-from . nixpkgs#glibc.bin nixpkgs#binutils nixpkgs#python3 \
+            --command bash -euo pipefail -s -- "${panvk_verify_paths[@]}" <<'SH'
+          for out in "$@"; do
+            so="$out/lib/libvulkan_panfrost.so"
+            icd="$out/share/vulkan/icd.d/panfrost_icd.aarch64.json"
+            marker="$out/share/vulkan/icd.d/.oronix-gpu-driver"
+            legacy="$out/share/vulkan/icd.d/.oronix-turnip"
+            echo "=== Verifying PanVK output: $out ==="
+            test -f "$so"
+            test -f "$icd"
+            test -f "$marker"
+            test -f "$legacy"
+            test "$(cat "$marker")" = "panfrost_icd.aarch64.json"
+            grep -q 'panvk-oronix-' "$icd"
+
+            dyn="$(readelf -d "$so")"
+            if printf '%s\n' "$dyn" | grep -q '/var/tmp'; then
+              echo "ERROR: dirty /var/tmp RUNPATH left in $so" >&2
+              exit 1
+            fi
+            if printf '%s\n' "$dyn" | grep -q '\[libSPIRV-Tools\.so\]'; then
+              echo "ERROR: unpatched libSPIRV-Tools.so DT_NEEDED left in $so" >&2
+              exit 1
+            fi
+
+            ldd_out="$(ldd -r "$so" 2>&1)"
+            printf '%s\n' "$ldd_out"
+            if printf '%s\n' "$ldd_out" | grep -qE 'not found|undefined symbol'; then
+              echo "ERROR: unresolved library or symbol in $so" >&2
+              exit 1
+            fi
+
+            python3 -c 'import ctypes, os, sys; lib = ctypes.CDLL(sys.argv[1], mode=os.RTLD_NOW); assert hasattr(lib, "vk_icdGetInstanceProcAddr"), "missing vk_icdGetInstanceProcAddr"; print("RTLD_NOW OK:", sys.argv[1])' "$so"
+          done
+          SH
 
           if [ "${GITHUB_EVENT_NAME}" != "pull_request" ] \
             && [ "${GITHUB_REF}" = "refs/heads/master" ] \

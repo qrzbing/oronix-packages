@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Update drivers/drivers.json from upstream The412Banner/Banners-Turnip releases.
+"""Update drivers/drivers.json from upstream Turnip and PanVK releases.
 
 Pure Python 3 standard library implementation (zero third-party dependencies).
 """
@@ -19,10 +19,17 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA_VERSION = 1
+CATALOG_REVISION = 2
 DEFAULT_UPSTREAM_REPO = "The412Banner/Banners-Turnip"
+DEFAULT_PANVK_REPO = "zenithblue-oss/panvk-kbase-android"
 DEFAULT_MAX_RELEASES = 10
+DEFAULT_MAX_PANVK_RELEASES = 5
 DEFAULT_OUTPUT = "drivers/drivers.json"
 USER_AGENT = "oronix-packages-driver-updater/1.0"
+
+PANVK_FAMILY_ID = "panvk"
+PANVK_VARIANT = "PanVK-Universal"
+PANVK_SLUG = "universal"
 
 KNOWN_VARIANT_ORDER: tuple[str, ...] = (
     "Standard",
@@ -74,7 +81,20 @@ KNOWN_VARIANT_META: dict[str, dict[str, Any]] = {
     },
 }
 
-# Migrated from Oronix TurnipLogic.java (ADRENO_NUM, SOC_A8XX, SOC_710_720, SOC_8G2, SOC_STD).
+PANVK_VARIANTS_META: dict[str, dict[str, Any]] = {
+    PANVK_VARIANT: {
+        "slug": PANVK_SLUG,
+        "flakeAttr": f"panvk-{PANVK_SLUG}",
+        "openglDriverAttr": f"opengl-driver-panvk-{PANVK_SLUG}",
+        "description": {
+            "en": "Mali / Immortalis v6–v14 (Dimensity, XRING O1, Tensor G1–G4, Exynos Mali)",
+            "zh-CN": "Mali / Immortalis v6–v14（天玑、玄戒 O1、Tensor G1–G4、Exynos Mali）",
+        },
+        "fallbackOrder": [PANVK_VARIANT],
+    },
+}
+
+# Migrated from Oronix TurnipLogic.java; top-level Adreno fields stay frozen for v0.5.0-v0.5.3 compat.
 DEVICE_RULES: dict[str, Any] = {
     "adrenoRegex": r"adreno[^0-9]*([6-9][0-9]{2})",
     "nonAdrenoKeywords": [
@@ -146,11 +166,121 @@ DEVICE_RULES: dict[str, Any] = {
             "variant": "Standard",
         },
     ],
+    "unsupportedRules": [
+        {
+            "id": "mali-v15",
+            "rendererRegex": r"(?:mali|immortalis)[^a-z0-9]*g2(?:[^0-9]|$)",
+            "socPrefixes": ["XRING O3", "XRINGO3"],
+            "reason": {
+                "en": "Mali-G2 (Arch v15) is not yet supported by PanVK (v6–v14 only); avoid installing PanVK to prevent black screens or crashes.",
+                "zh-CN": "Mali-G2（Arch v15，如玄戒 O3）暂未被 PanVK 支持（当前仅支持 v6–v14），请勿安装 PanVK 以免黑屏或闪退。",
+            },
+        },
+        {
+            "id": "mali-legacy",
+            "rendererRegex": r"mali[^a-z0-9]*(?:t[678][0-9]{2}|[234][057]0)(?:[^0-9]|$)",
+            "socPrefixes": [],
+            "reason": {
+                "en": "Legacy Mali Utgard/Midgard GPUs (pre-Bifrost) have no PanVK Vulkan driver.",
+                "zh-CN": "早期 Mali Utgard / Midgard GPU（Bifrost 之前架构）不支持 PanVK 驱动。",
+            },
+        },
+        {
+            "id": "powervr",
+            "rendererRegex": r"(?:powervr|img\s*(?:dxt|bxm|bxs|cxt|ge|gm|rogue))",
+            "socPrefixes": ["TENSOR G5", "MT6855"],
+            "reason": {
+                "en": "PowerVR GPUs (e.g. Pixel 10 Tensor G5) have no open-source Linux direct-passthrough Vulkan driver yet; use wl_shm software rendering.",
+                "zh-CN": "PowerVR GPU（如 Pixel 10 Tensor G5）目前尚无开源 Linux 直通 Vulkan 驱动，当前将使用 wl_shm 软件呈现。",
+            },
+        },
+        {
+            "id": "xclipse",
+            "rendererRegex": r"xclipse",
+            "socPrefixes": ["S5E9925", "S5E9945", "S5E9955", "S5E8845", "S5E8855"],
+            "reason": {
+                "en": "Samsung Xclipse (RDNA) is not yet supported for direct passthrough (tracked for future Mesa RADV support); use wl_shm for now.",
+                "zh-CN": "三星 Xclipse（RDNA）暂不支持直通加速（后续评估 Mesa RADV 路线），当前请使用 wl_shm。",
+            },
+        },
+        {
+            "id": "maleoon",
+            "rendererRegex": r"maleoon",
+            "socPrefixes": ["KIRIN9000S", "KIRIN9010", "KIRIN9020"],
+            "reason": {
+                "en": "Huawei Maleoon GPUs have no open-source Vulkan passthrough driver; use wl_shm software rendering.",
+                "zh-CN": "华为 Maleoon GPU 尚无开源 Vulkan 直通驱动，当前将使用 wl_shm 软件呈现。",
+            },
+        },
+        {
+            "id": "adreno-legacy",
+            "rendererRegex": r"adreno[^0-9]*([1-5][0-9]{2})",
+            "socPrefixes": [],
+            "reason": {
+                "en": "Adreno 5xx and earlier GPUs are not supported by Turnip (Adreno 6xx+ required).",
+                "zh-CN": "Adreno 5xx 及更早 GPU 不受 Turnip 支持（需 Adreno 6xx 及以上）。",
+            },
+        },
+        {
+            "id": "software",
+            "rendererRegex": r"(?:swiftshader|llvmpipe|softpipe|vivante)",
+            "socPrefixes": [],
+            "reason": {
+                "en": "Software or unsupported GPU detected; hardware Vulkan passthrough is unavailable.",
+                "zh-CN": "检测到软件渲染器或不支持的 GPU，无法启用硬件 Vulkan 直通。",
+            },
+        },
+    ],
+    "familyRules": [
+        {
+            "family": PANVK_FAMILY_ID,
+            "variant": PANVK_VARIANT,
+            "rendererRegex": r"(?:mali|immortalis)[^a-z0-9]*(?:g1[\s-]*(?:ultra|premium|pro)|g[35679][0-9]{1,2})(?:[^0-9]|$)",
+            "socPrefixes": [
+                "MT6993",
+                "MT6991",
+                "MT6989",
+                "MT6985",
+                "MT6983",
+                "MT6899",
+                "MT6897",
+                "MT6895",
+                "MT6893",
+                "MT6886",
+                "MT6878",
+                "MT6877",
+                "XRING O1",
+                "XRINGO1",
+                "GS101",
+                "GS201",
+                "TENSOR G1",
+                "TENSOR G2",
+                "TENSOR G3",
+                "TENSOR G4",
+                "S5E9840",
+                "S5E9830",
+                "S5E8835",
+                "S5E8825",
+            ],
+        },
+    ],
 }
 
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _SLUG_SEP_RE = re.compile(r"[^a-z0-9]+")
 _ISO_DATE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
+_PANVK_PRERELEASE_TAG_RE = re.compile(
+    r"(?:^|[-_.])(?:rc\d*|beta\d*|alpha\d*|dev|lowmem)(?:$|[-_.])",
+    re.IGNORECASE,
+)
+_PANVK_EXCLUDED_TOKENS: tuple[str, ...] = (
+    "gamehub",
+    "winlator",
+    "bannerlator",
+    "cmod",
+    "ludashi",
+    ".adpkg.",
+)
 
 
 def variant_slug(variant: str) -> str:
@@ -216,6 +346,37 @@ def classify_turnip_asset(asset_name: str, tag_name: str) -> tuple[str, str] | N
     return (side, variant)
 
 
+def classify_panvk_asset(asset_name: str, tag_name: str = "") -> tuple[str, str] | None:
+    """Classify a zenithblue-oss/panvk-kbase-android release asset.
+
+    Only accepts generic *-adrenotools.zip (host) and *-EMULATOR.zip (guest),
+    explicitly excluding gamehub/winlator/bannerlator/cmod/ludashi/adpkg wrappers.
+    """
+    _ = tag_name
+    if not asset_name:
+        return None
+    lower = asset_name.lower()
+    if not lower.endswith(".zip"):
+        return None
+    if not (lower.startswith("mesa-panvk") or lower.startswith("panvk")):
+        return None
+    if any(tok in lower for tok in _PANVK_EXCLUDED_TOKENS):
+        return None
+    if lower.endswith("-adrenotools.zip"):
+        return ("host", PANVK_VARIANT)
+    if lower.endswith("-emulator.zip"):
+        return ("guest", PANVK_VARIANT)
+    return None
+
+
+def is_panvk_prerelease(rel: dict[str, Any]) -> bool:
+    """Return True if a PanVK release is a prerelease or lowmem/dev build."""
+    if rel.get("prerelease"):
+        return True
+    tag = str(rel.get("tag_name") or "").strip()
+    return bool(_PANVK_PRERELEASE_TAG_RE.search(tag))
+
+
 def normalize_sha256(raw: str | None) -> str:
     """Extract and validate a lowercase 64-hex SHA-256 digest (accepts 'sha256:...' prefix)."""
     if not raw or not isinstance(raw, str):
@@ -269,7 +430,7 @@ def fetch_github_releases(
     repo: str, max_releases: int, token: str | None = None
 ) -> list[dict[str, Any]]:
     """Fetch recent GitHub releases via the REST API."""
-    # Fetch slightly more than max_releases in case drafts or non-Turnip tags exist.
+    # Fetch slightly more than max_releases in case drafts or non-driver tags exist.
     per_page = min(100, max(max_releases * 2, 20))
     url = f"https://api.github.com/repos/{repo}/releases?per_page={per_page}"
     req = urllib.request.Request(url, headers=_github_headers(token))
@@ -299,7 +460,7 @@ def compute_url_sha256(url: str, token: str | None = None) -> tuple[str, int]:
 
 
 def build_variant_metadata(variant: str) -> dict[str, Any]:
-    """Build the catalog metadata entry for a single variant."""
+    """Build the catalog metadata entry for a single Turnip variant."""
     slug = variant_slug(variant)
     known = KNOWN_VARIANT_META.get(variant)
     if known is not None:
@@ -323,11 +484,171 @@ def build_variant_metadata(variant: str) -> dict[str, Any]:
     }
 
 
+def build_panvk_family(
+    raw_releases: list[dict[str, Any]],
+    *,
+    upstream_repo: str = DEFAULT_PANVK_REPO,
+    max_releases: int = DEFAULT_MAX_PANVK_RELEASES,
+    download_fallback: bool = True,
+    token: str | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Build the families.panvk catalog object from GitHub release objects.
+
+    Filters out drafts, prereleases, and -lowmem/-dev tags so stable releases
+    exclusively populate latest and releases.
+    """
+    if max_releases < 1:
+        raise ValueError("--max-panvk-releases must be >= 1")
+
+    releases_out: list[dict[str, Any]] = []
+    newest_published_iso = ""
+
+    for rel in raw_releases:
+        if not isinstance(rel, dict):
+            continue
+        if rel.get("draft") or is_panvk_prerelease(rel):
+            continue
+
+        tag = str(rel.get("tag_name") or "").strip()
+        if not tag:
+            continue
+
+        raw_ts = rel.get("published_at") or rel.get("created_at") or ""
+        rel_date = extract_date(raw_ts)
+        rel_iso = normalize_iso_timestamp(raw_ts)
+
+        host_by_variant: dict[str, dict[str, Any]] = {}
+        guest_by_variant: dict[str, dict[str, Any]] = {}
+
+        assets = rel.get("assets") or []
+        if not isinstance(assets, list):
+            continue
+
+        for asset in assets:
+            if not isinstance(asset, dict):
+                continue
+            name = str(asset.get("name") or "").strip()
+            url = str(asset.get("browser_download_url") or "").strip()
+            if not name or not url:
+                continue
+
+            classified = classify_panvk_asset(name, tag)
+            if classified is None:
+                continue
+            side, variant = classified
+
+            sha256 = normalize_sha256(asset.get("digest"))
+            size = int(asset.get("size") or 0)
+            if not sha256 and download_fallback:
+                sha256, dl_size = compute_url_sha256(url, token=token)
+                if size <= 0:
+                    size = dl_size
+
+            meta = PANVK_VARIANTS_META[variant]
+            entry: dict[str, Any] = {
+                "variant": variant,
+                "slug": meta["slug"],
+                "name": name,
+                "url": url,
+                "sha256": sha256,
+                "size": size,
+            }
+            if side == "guest":
+                entry["flakeAttr"] = meta["flakeAttr"]
+                entry["openglDriverAttr"] = meta["openglDriverAttr"]
+                guest_by_variant.setdefault(variant, entry)
+            else:
+                host_by_variant.setdefault(variant, entry)
+
+        if not host_by_variant and not guest_by_variant:
+            continue
+
+        if rel_iso and not newest_published_iso:
+            newest_published_iso = rel_iso
+
+        releases_out.append(
+            {
+                "tag": tag,
+                "date": rel_date,
+                "prerelease": False,
+                "host": list(host_by_variant.values()),
+                "guest": list(guest_by_variant.values()),
+            }
+        )
+        if len(releases_out) >= max_releases:
+            break
+
+    latest_map: dict[str, dict[str, Any]] = {}
+    for variant, meta in PANVK_VARIANTS_META.items():
+        latest_host: dict[str, Any] | None = None
+        latest_guest: dict[str, Any] | None = None
+        for rel in releases_out:
+            if latest_host is None:
+                for a in rel["host"]:
+                    if a["variant"] == variant:
+                        latest_host = {
+                            "name": a["name"],
+                            "url": a["url"],
+                            "sha256": a["sha256"],
+                            "size": a["size"],
+                            "tag": rel["tag"],
+                            "date": rel["date"],
+                        }
+                        break
+            if latest_guest is None:
+                for a in rel["guest"]:
+                    if a["variant"] == variant:
+                        latest_guest = {
+                            "name": a["name"],
+                            "url": a["url"],
+                            "sha256": a["sha256"],
+                            "size": a["size"],
+                            "tag": rel["tag"],
+                            "date": rel["date"],
+                        }
+                        break
+            if latest_host is not None and latest_guest is not None:
+                break
+
+        if latest_host is None and latest_guest is None:
+            continue
+
+        primary = latest_guest if latest_guest is not None else latest_host
+        assert primary is not None
+        latest_map[variant] = {
+            "tag": primary["tag"],
+            "date": primary["date"],
+            "slug": meta["slug"],
+            "flakeAttr": meta["flakeAttr"],
+            "openglDriverAttr": meta["openglDriverAttr"],
+            "host": latest_host,
+            "guest": latest_guest,
+        }
+
+    family_obj: dict[str, Any] = {
+        "displayName": {
+            "en": "PanVK (Mali)",
+            "zh-CN": "PanVK（Mali）",
+        },
+        "upstreamRepo": upstream_repo,
+        "libPrefix": "libvulkan_panfrost",
+        "icdFileName": "panfrost_icd.aarch64.json",
+        "kernelDevice": "/dev/mali0",
+        "variants": PANVK_VARIANTS_META,
+        "latest": latest_map,
+        "releases": releases_out,
+    }
+    return family_obj, newest_published_iso
+
+
 def build_catalog(
     raw_releases: list[dict[str, Any]],
     *,
     upstream_repo: str = DEFAULT_UPSTREAM_REPO,
     max_releases: int = DEFAULT_MAX_RELEASES,
+    panvk_releases: list[dict[str, Any]] | None = None,
+    panvk_repo: str = DEFAULT_PANVK_REPO,
+    max_panvk_releases: int = DEFAULT_MAX_PANVK_RELEASES,
     download_fallback: bool = True,
     token: str | None = None,
     existing_catalog: dict[str, Any] | None = None,
@@ -478,6 +799,16 @@ def build_catalog(
             "guest": latest_guest,
         }
 
+    panvk_family, panvk_newest_iso = build_panvk_family(
+        panvk_releases if panvk_releases is not None else [],
+        upstream_repo=panvk_repo,
+        max_releases=max_panvk_releases,
+        download_fallback=download_fallback,
+        token=token,
+    )
+    if panvk_newest_iso and (not newest_published_iso or panvk_newest_iso > newest_published_iso):
+        newest_published_iso = panvk_newest_iso
+
     # Keep generatedAt deterministic/stable when release data has not changed.
     default_ts = newest_published_iso or fallback_generated_at or (
         _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -485,12 +816,16 @@ def build_catalog(
 
     candidate: dict[str, Any] = {
         "schemaVersion": SCHEMA_VERSION,
+        "catalogRevision": CATALOG_REVISION,
         "upstreamRepo": upstream_repo,
         "generatedAt": default_ts,
         "variants": variants_map,
         "deviceRules": DEVICE_RULES,
         "latest": latest_map,
         "releases": releases_out,
+        "families": {
+            PANVK_FAMILY_ID: panvk_family,
+        },
     }
 
     if existing_catalog is not None and catalog_data_equal(existing_catalog, candidate):
@@ -517,24 +852,41 @@ def format_catalog_json(catalog: dict[str, Any]) -> str:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Update Oronix static Turnip driver catalog (drivers/drivers.json)."
+        description="Update Oronix static GPU driver catalog (drivers/drivers.json)."
     )
     parser.add_argument(
         "--repo",
         default=DEFAULT_UPSTREAM_REPO,
-        help=f"Upstream GitHub owner/repo (default: {DEFAULT_UPSTREAM_REPO})",
+        help=f"Upstream Turnip GitHub owner/repo (default: {DEFAULT_UPSTREAM_REPO})",
+    )
+    parser.add_argument(
+        "--panvk-repo",
+        default=DEFAULT_PANVK_REPO,
+        help=f"Upstream PanVK GitHub owner/repo (default: {DEFAULT_PANVK_REPO})",
     )
     parser.add_argument(
         "--max-releases",
         type=int,
         default=DEFAULT_MAX_RELEASES,
-        help=f"Maximum number of releases to include (default: {DEFAULT_MAX_RELEASES})",
+        help=f"Maximum number of Turnip releases to include (default: {DEFAULT_MAX_RELEASES})",
+    )
+    parser.add_argument(
+        "--max-panvk-releases",
+        type=int,
+        default=DEFAULT_MAX_PANVK_RELEASES,
+        help=f"Maximum number of PanVK releases to include (default: {DEFAULT_MAX_PANVK_RELEASES})",
     )
     parser.add_argument(
         "--input-file",
         type=Path,
         default=None,
-        help="Read GitHub Releases JSON array from a local file instead of the network",
+        help="Read Turnip GitHub Releases JSON array from a local file instead of the network",
+    )
+    parser.add_argument(
+        "--panvk-input-file",
+        type=Path,
+        default=None,
+        help="Read PanVK GitHub Releases JSON array from a local file instead of the network",
     )
     parser.add_argument(
         "--output",
@@ -571,6 +923,23 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error fetching releases from {args.repo}: {exc}", file=sys.stderr)
             return 1
 
+    if args.panvk_input_file is not None:
+        panvk_releases = json.loads(args.panvk_input_file.read_text(encoding="utf-8"))
+        if not isinstance(panvk_releases, list):
+            print("Error: --panvk-input-file must contain a JSON array of releases", file=sys.stderr)
+            return 2
+    elif args.input_file is not None:
+        # Offline Turnip-only invocation: never reach out to the network for PanVK.
+        panvk_releases = []
+    else:
+        try:
+            panvk_releases = fetch_github_releases(
+                args.panvk_repo, args.max_panvk_releases, token=token
+            )
+        except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+            print(f"Error fetching releases from {args.panvk_repo}: {exc}", file=sys.stderr)
+            return 1
+
     existing_catalog: dict[str, Any] | None = None
     existing_text: str | None = None
     if args.output.is_file():
@@ -585,28 +954,37 @@ def main(argv: list[str] | None = None) -> int:
         raw_releases,
         upstream_repo=args.repo,
         max_releases=args.max_releases,
+        panvk_releases=panvk_releases,
+        panvk_repo=args.panvk_repo,
+        max_panvk_releases=args.max_panvk_releases,
         download_fallback=not args.no_download_fallback,
         token=token,
         existing_catalog=existing_catalog,
     )
     rendered = format_catalog_json(catalog)
 
+    panvk_count = len(catalog.get("families", {}).get(PANVK_FAMILY_ID, {}).get("releases", []))
+    summary = (
+        f"{len(catalog['releases'])} Turnip releases, {len(catalog['latest'])} Turnip variants, "
+        f"{panvk_count} PanVK releases"
+    )
+
     if args.check:
         if existing_catalog is None or existing_text != rendered:
             print(f"{args.output} is out of date.", file=sys.stderr)
             return 1
-        print(f"{args.output} is up to date ({len(catalog['releases'])} releases, {len(catalog['latest'])} variants).")
+        print(f"{args.output} is up to date ({summary}).")
         return 0
 
     if existing_text == rendered:
-        print(f"{args.output} unchanged ({len(catalog['releases'])} releases, {len(catalog['latest'])} variants).")
+        print(f"{args.output} unchanged ({summary}).")
         return 0
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = args.output.with_suffix(args.output.suffix + ".tmp")
     tmp_path.write_text(rendered, encoding="utf-8")
     tmp_path.replace(args.output)
-    print(f"Wrote {args.output} ({len(catalog['releases'])} releases, {len(catalog['latest'])} variants).")
+    print(f"Wrote {args.output} ({summary}).")
     return 0
 
 

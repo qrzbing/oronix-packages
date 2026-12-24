@@ -1,4 +1,4 @@
-name: Update Turnip driver catalog
+name: Update GPU driver catalog
 
 on:
   schedule:
@@ -60,5 +60,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add drivers/drivers.json store/index.json
-          git commit -m "chore(drivers): update Turnip catalog to ${latest_tag}"
+          git commit -m "chore(drivers): update GPU driver catalog (${latest_tag})"
           git push

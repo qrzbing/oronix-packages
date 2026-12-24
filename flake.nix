@@ -1,5 +1,5 @@
 {
-  description = "Official Oronix packages, Turnip KGSL Vulkan drivers, and preset bundles";
+  description = "Official Oronix packages, Turnip/PanVK Vulkan drivers, and preset bundles";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -33,11 +33,13 @@
                 inherit pkgs lib;
               };
               turnipPackages = import ./pkgs/turnip { inherit pkgs lib; };
+              panvkPackages = import ./pkgs/panvk { inherit pkgs lib; };
             in
             {
               inherit box64-wine steam-arm64;
             }
             // turnipPackages
+            // panvkPackages
           );
 
           presetPackages = import ./pkgs/presets {
@@ -87,6 +89,8 @@
                 echo "Checking $bin"
                 sh -n "$bin"
               done
+              test -x "${ps.gpu-tools}/bin/oronix-gpu-smoke"
+              sh -n "${ps.gpu-tools}/bin/oronix-gpu-smoke"
               ${lib.optionalString (system == "aarch64-linux") ''
                 for bin in \
                   "${ps.box64-wine}/bin/oronix-box64" \

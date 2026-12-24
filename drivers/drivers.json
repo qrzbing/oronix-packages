@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "catalogRevision": 2,
   "upstreamRepo": "The412Banner/Banners-Turnip",
   "generatedAt": "2026-12-23T01:30:03Z",
   "variants": {
@@ -161,6 +162,120 @@
           "QCM8550"
         ],
         "variant": "Standard"
+      }
+    ],
+    "unsupportedRules": [
+      {
+        "id": "mali-v15",
+        "rendererRegex": "(?:mali|immortalis)[^a-z0-9]*g2(?:[^0-9]|$)",
+        "socPrefixes": [
+          "XRING O3",
+          "XRINGO3"
+        ],
+        "reason": {
+          "en": "Mali-G2 (Arch v15) is not yet supported by PanVK (v6–v14 only); avoid installing PanVK to prevent black screens or crashes.",
+          "zh-CN": "Mali-G2（Arch v15，如玄戒 O3）暂未被 PanVK 支持（当前仅支持 v6–v14），请勿安装 PanVK 以免黑屏或闪退。"
+        }
+      },
+      {
+        "id": "mali-legacy",
+        "rendererRegex": "mali[^a-z0-9]*(?:t[678][0-9]{2}|[234][057]0)(?:[^0-9]|$)",
+        "socPrefixes": [],
+        "reason": {
+          "en": "Legacy Mali Utgard/Midgard GPUs (pre-Bifrost) have no PanVK Vulkan driver.",
+          "zh-CN": "早期 Mali Utgard / Midgard GPU（Bifrost 之前架构）不支持 PanVK 驱动。"
+        }
+      },
+      {
+        "id": "powervr",
+        "rendererRegex": "(?:powervr|img\\s*(?:dxt|bxm|bxs|cxt|ge|gm|rogue))",
+        "socPrefixes": [
+          "TENSOR G5",
+          "MT6855"
+        ],
+        "reason": {
+          "en": "PowerVR GPUs (e.g. Pixel 10 Tensor G5) have no open-source Linux direct-passthrough Vulkan driver yet; use wl_shm software rendering.",
+          "zh-CN": "PowerVR GPU（如 Pixel 10 Tensor G5）目前尚无开源 Linux 直通 Vulkan 驱动，当前将使用 wl_shm 软件呈现。"
+        }
+      },
+      {
+        "id": "xclipse",
+        "rendererRegex": "xclipse",
+        "socPrefixes": [
+          "S5E9925",
+          "S5E9945",
+          "S5E9955",
+          "S5E8845",
+          "S5E8855"
+        ],
+        "reason": {
+          "en": "Samsung Xclipse (RDNA) is not yet supported for direct passthrough (tracked for future Mesa RADV support); use wl_shm for now.",
+          "zh-CN": "三星 Xclipse（RDNA）暂不支持直通加速（后续评估 Mesa RADV 路线），当前请使用 wl_shm。"
+        }
+      },
+      {
+        "id": "maleoon",
+        "rendererRegex": "maleoon",
+        "socPrefixes": [
+          "KIRIN9000S",
+          "KIRIN9010",
+          "KIRIN9020"
+        ],
+        "reason": {
+          "en": "Huawei Maleoon GPUs have no open-source Vulkan passthrough driver; use wl_shm software rendering.",
+          "zh-CN": "华为 Maleoon GPU 尚无开源 Vulkan 直通驱动，当前将使用 wl_shm 软件呈现。"
+        }
+      },
+      {
+        "id": "adreno-legacy",
+        "rendererRegex": "adreno[^0-9]*([1-5][0-9]{2})",
+        "socPrefixes": [],
+        "reason": {
+          "en": "Adreno 5xx and earlier GPUs are not supported by Turnip (Adreno 6xx+ required).",
+          "zh-CN": "Adreno 5xx 及更早 GPU 不受 Turnip 支持（需 Adreno 6xx 及以上）。"
+        }
+      },
+      {
+        "id": "software",
+        "rendererRegex": "(?:swiftshader|llvmpipe|softpipe|vivante)",
+        "socPrefixes": [],
+        "reason": {
+          "en": "Software or unsupported GPU detected; hardware Vulkan passthrough is unavailable.",
+          "zh-CN": "检测到软件渲染器或不支持的 GPU，无法启用硬件 Vulkan 直通。"
+        }
+      }
+    ],
+    "familyRules": [
+      {
+        "family": "panvk",
+        "variant": "PanVK-Universal",
+        "rendererRegex": "(?:mali|immortalis)[^a-z0-9]*(?:g1[\\s-]*(?:ultra|premium|pro)|g[35679][0-9]{1,2})(?:[^0-9]|$)",
+        "socPrefixes": [
+          "MT6993",
+          "MT6991",
+          "MT6989",
+          "MT6985",
+          "MT6983",
+          "MT6899",
+          "MT6897",
+          "MT6895",
+          "MT6893",
+          "MT6886",
+          "MT6878",
+          "MT6877",
+          "XRING O1",
+          "XRINGO1",
+          "GS101",
+          "GS201",
+          "TENSOR G1",
+          "TENSOR G2",
+          "TENSOR G3",
+          "TENSOR G4",
+          "S5E9840",
+          "S5E9830",
+          "S5E8835",
+          "S5E8825"
+        ]
       }
     ]
   },
@@ -1172,5 +1287,85 @@
         }
       ]
     }
-  ]
+  ],
+  "families": {
+    "panvk": {
+      "displayName": {
+        "en": "PanVK (Mali)",
+        "zh-CN": "PanVK（Mali）"
+      },
+      "upstreamRepo": "zenithblue-oss/panvk-kbase-android",
+      "libPrefix": "libvulkan_panfrost",
+      "icdFileName": "panfrost_icd.aarch64.json",
+      "kernelDevice": "/dev/mali0",
+      "variants": {
+        "PanVK-Universal": {
+          "slug": "universal",
+          "flakeAttr": "panvk-universal",
+          "openglDriverAttr": "opengl-driver-panvk-universal",
+          "description": {
+            "en": "Mali / Immortalis v6–v14 (Dimensity, XRING O1, Tensor G1–G4, Exynos Mali)",
+            "zh-CN": "Mali / Immortalis v6–v14（天玑、玄戒 O1、Tensor G1–G4、Exynos Mali）"
+          },
+          "fallbackOrder": [
+            "PanVK-Universal"
+          ]
+        }
+      },
+      "latest": {
+        "PanVK-Universal": {
+          "tag": "panvk-kbase-v26.3.1",
+          "date": "2026-10-31",
+          "slug": "universal",
+          "flakeAttr": "panvk-universal",
+          "openglDriverAttr": "opengl-driver-panvk-universal",
+          "host": {
+            "name": "Mesa-PanVK-Android-v26.3.1-795ca7ff-adrenotools.zip",
+            "url": "https://github.com/zenithblue-oss/panvk-kbase-android/releases/download/panvk-kbase-v26.3.1/Mesa-PanVK-Android-v26.3.1-795ca7ff-adrenotools.zip",
+            "sha256": "7e2e9987bbebefb06f52b2570e61e6208503d4d3a10a395b97aea9b6e1fad9e4",
+            "size": 9482291,
+            "tag": "panvk-kbase-v26.3.1",
+            "date": "2026-10-31"
+          },
+          "guest": {
+            "name": "Mesa-PanVK-v26.3.1-795ca7ff-EMULATOR.zip",
+            "url": "https://github.com/zenithblue-oss/panvk-kbase-android/releases/download/panvk-kbase-v26.3.1/Mesa-PanVK-v26.3.1-795ca7ff-EMULATOR.zip",
+            "sha256": "130ea6ed92c874d3cd701931c22dbee0a59c61df8f3f25c7056d2652bb5dd7e3",
+            "size": 9126227,
+            "tag": "panvk-kbase-v26.3.1",
+            "date": "2026-10-31"
+          }
+        }
+      },
+      "releases": [
+        {
+          "tag": "panvk-kbase-v26.3.1",
+          "date": "2026-10-31",
+          "prerelease": false,
+          "host": [
+            {
+              "variant": "PanVK-Universal",
+              "slug": "universal",
+              "name": "Mesa-PanVK-Android-v26.3.1-795ca7ff-adrenotools.zip",
+              "url": "https://github.com/zenithblue-oss/panvk-kbase-android/releases/download/panvk-kbase-v26.3.1/Mesa-PanVK-Android-v26.3.1-795ca7ff-adrenotools.zip",
+              "sha256": "7e2e9987bbebefb06f52b2570e61e6208503d4d3a10a395b97aea9b6e1fad9e4",
+              "size": 9482291
+            }
+          ],
+          "guest": [
+            {
+              "variant": "PanVK-Universal",
+              "slug": "universal",
+              "name": "Mesa-PanVK-v26.3.1-795ca7ff-EMULATOR.zip",
+              "url": "https://github.com/zenithblue-oss/panvk-kbase-android/releases/download/panvk-kbase-v26.3.1/Mesa-PanVK-v26.3.1-795ca7ff-EMULATOR.zip",
+              "sha256": "130ea6ed92c874d3cd701931c22dbee0a59c61df8f3f25c7056d2652bb5dd7e3",
+              "size": 9126227,
+              "flakeAttr": "panvk-universal",
+              "openglDriverAttr": "opengl-driver-panvk-universal"
+            }
+          ]
+        }
+      ]
+    }
+  }
 }

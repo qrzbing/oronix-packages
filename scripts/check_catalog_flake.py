@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -11,6 +12,7 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 VALID_SIZE_TIERS = {"light", "medium", "large"}
 VALID_SYSTEMS = {"aarch64-linux", "x86_64-linux"}
 VALID_SOURCE_IDS = {"nixos-unstable", "oronix-packages", "qrzbing-nur-packages"}
@@ -212,6 +214,83 @@ def validate_featured(
     return errors, len(items)
 
 
+def _validate_driver_asset(asset: Any, label: str, errors: list[str]) -> None:
+    if not isinstance(asset, dict):
+        errors.append(f"{label} must be an object")
+        return
+    url = asset.get("url", "")
+    sha = asset.get("sha256", "")
+    size = asset.get("size", 0)
+    if not isinstance(url, str) or not url.startswith("https://"):
+        errors.append(f"{label}.url must start with https://, got {url!r}")
+    if not isinstance(sha, str) or not HEX64_RE.match(sha):
+        errors.append(f"{label}.sha256 must be 64 lowercase hex chars, got {sha!r}")
+    if not isinstance(size, int) or size <= 0:
+        errors.append(f"{label}.size must be positive int, got {size!r}")
+
+
+def _validate_driver_family(
+    prefix: str,
+    family: dict[str, Any],
+    arm64_pkgs: set[str],
+    errors: list[str],
+) -> int:
+    latest = family.get("latest", {})
+    variants = family.get("variants", {})
+    if not isinstance(latest, dict) or not latest:
+        errors.append(f"{prefix}.latest must be a non-empty object")
+        return 0
+    if not isinstance(variants, dict) or not variants:
+        errors.append(f"{prefix}.variants must be a non-empty object")
+
+    for variant, entry in latest.items():
+        if not isinstance(entry, dict):
+            errors.append(f"{prefix}.latest[{variant!r}] must be an object")
+            continue
+        for side in ("host", "guest"):
+            if entry.get(side) is not None:
+                _validate_driver_asset(entry[side], f"{prefix}.latest[{variant!r}].{side}", errors)
+        if entry.get("guest") is None:
+            continue
+        for key in ("flakeAttr", "openglDriverAttr"):
+            attr = entry.get(key, "")
+            if attr not in arm64_pkgs:
+                errors.append(
+                    f"{prefix}.latest[{variant!r}].{key}={attr!r} missing from packages.aarch64-linux"
+                )
+
+    for variant, meta in (variants.items() if isinstance(variants, dict) else ()):
+        if variant not in latest or latest[variant].get("guest") is None:
+            continue
+        for key in ("flakeAttr", "openglDriverAttr"):
+            attr = meta.get(key, "")
+            if attr not in arm64_pkgs:
+                errors.append(
+                    f"{prefix}.variants[{variant!r}].{key}={attr!r} missing from packages.aarch64-linux"
+                )
+
+    releases = family.get("releases", [])
+    if not isinstance(releases, list) or not releases:
+        errors.append(f"{prefix}.releases must be a non-empty list")
+    else:
+        for ridx, rel in enumerate(releases):
+            if not isinstance(rel, dict):
+                errors.append(f"{prefix}.releases[{ridx}] must be an object")
+                continue
+            for side in ("host", "guest"):
+                for aidx, asset in enumerate(rel.get(side, [])):
+                    _validate_driver_asset(asset, f"{prefix}.releases[{ridx}].{side}[{aidx}]", errors)
+                    if side == "guest" and isinstance(asset, dict):
+                        for key in ("flakeAttr", "openglDriverAttr"):
+                            attr = asset.get(key, "")
+                            if attr not in arm64_pkgs:
+                                errors.append(
+                                    f"{prefix}.releases[{ridx}].guest[{aidx}].{key}={attr!r} missing from packages.aarch64-linux"
+                                )
+
+    return len(latest)
+
+
 def main() -> int:
     drivers = json.loads((REPO_ROOT / "drivers" / "drivers.json").read_text(encoding="utf-8"))
     templates = json.loads((REPO_ROOT / "templates" / "index.json").read_text(encoding="utf-8"))
@@ -234,25 +313,66 @@ def main() -> int:
 
     errors: list[str] = []
 
-    # 1. Verify every variant in drivers/drivers.json has matching aarch64-linux flake attrs.
-    for variant, entry in drivers.get("latest", {}).items():
-        if entry.get("guest") is None:
-            continue
-        for key in ("flakeAttr", "openglDriverAttr"):
-            attr = entry.get(key, "")
-            if attr not in arm64_pkgs:
-                errors.append(
-                    f"drivers.json latest[{variant!r}].{key}={attr!r} missing from packages.aarch64-linux"
-                )
+    # 1. Verify schemaVersion == 1, top-level Turnip catalog, extra families (panvk), and deviceRules.
+    if drivers.get("schemaVersion") != 1:
+        errors.append(f"drivers.json unexpected schemaVersion: {drivers.get('schemaVersion')!r}")
 
-    for variant, meta in drivers.get("variants", {}).items():
-        if variant not in drivers.get("latest", {}) or drivers["latest"][variant].get("guest") is None:
-            continue
-        for key in ("flakeAttr", "openglDriverAttr"):
-            attr = meta.get(key, "")
-            if attr not in arm64_pkgs:
+    _validate_driver_family("drivers.json", drivers, arm64_pkgs, errors)
+
+    families = drivers.get("families", {})
+    family_summary: list[str] = []
+    if not isinstance(families, dict) or "panvk" not in families:
+        errors.append("drivers.json missing required families.panvk entry")
+    else:
+        for fam_id, fam in families.items():
+            if not isinstance(fam, dict):
+                errors.append(f"drivers.json families[{fam_id!r}] must be an object")
+                continue
+            for req_key in ("upstreamRepo", "libPrefix", "icdFileName", "kernelDevice"):
+                if not isinstance(fam.get(req_key), str) or not fam[req_key].strip():
+                    errors.append(f"drivers.json families[{fam_id!r}] missing non-empty {req_key}")
+            dname = fam.get("displayName")
+            for lang in ("en", "zh-CN"):
+                if not isinstance(dname, dict) or not str(dname.get(lang, "")).strip():
+                    errors.append(f"drivers.json families[{fam_id!r}] missing displayName.{lang}")
+            cnt = _validate_driver_family(f"drivers.json families[{fam_id!r}]", fam, arm64_pkgs, errors)
+            family_summary.append(f"{fam_id}:{cnt}")
+
+    dr = drivers.get("deviceRules", {})
+    if isinstance(dr, dict):
+        for ridx, rule in enumerate(dr.get("unsupportedRules", [])):
+            if not isinstance(rule, dict):
+                errors.append(f"drivers.json deviceRules.unsupportedRules[{ridx}] must be an object")
+                continue
+            if not str(rule.get("id", "")).strip():
+                errors.append(f"drivers.json deviceRules.unsupportedRules[{ridx}] missing id")
+            rx = rule.get("rendererRegex", "")
+            if rx:
+                try:
+                    re.compile(rx)
+                except re.error as exc:
+                    errors.append(f"drivers.json unsupportedRules[{ridx}].rendererRegex invalid: {exc}")
+            reason = rule.get("reason")
+            for lang in ("en", "zh-CN"):
+                if not isinstance(reason, dict) or not str(reason.get(lang, "")).strip():
+                    errors.append(f"drivers.json unsupportedRules[{ridx}] missing reason.{lang}")
+        for ridx, rule in enumerate(dr.get("familyRules", [])):
+            if not isinstance(rule, dict):
+                errors.append(f"drivers.json deviceRules.familyRules[{ridx}] must be an object")
+                continue
+            fam_id = rule.get("family", "")
+            var_name = rule.get("variant", "")
+            rx = rule.get("rendererRegex", "")
+            if rx:
+                try:
+                    re.compile(rx)
+                except re.error as exc:
+                    errors.append(f"drivers.json familyRules[{ridx}].rendererRegex invalid: {exc}")
+            if not isinstance(families, dict) or fam_id not in families:
+                errors.append(f"drivers.json familyRules[{ridx}] references unknown family {fam_id!r}")
+            elif var_name not in families[fam_id].get("variants", {}):
                 errors.append(
-                    f"drivers.json variants[{variant!r}].{key}={attr!r} missing from packages.aarch64-linux"
+                    f"drivers.json familyRules[{ridx}] references unknown variant {var_name!r} in family {fam_id!r}"
                 )
 
     # 2. Verify every preset in templates/index.json has valid bilingual fields, sizeTier, thin customApps, and exported flake attrs.
@@ -330,6 +450,7 @@ def main() -> int:
 
     print(
         f"Cross-validation OK: {len(drivers.get('latest', {}))} Turnip variants, "
+        f"families=[{', '.join(family_summary)}], "
         f"{len(presets)} official presets, "
         f"{len(arm64_pkgs)} aarch64-linux packages, {len(x64_pkgs)} x86_64-linux packages, "
         f"{idx_count} store/index.json entries, {feat_count} store/featured.json items."

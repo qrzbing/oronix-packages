@@ -90,6 +90,13 @@ class TestLiveStoreAndTemplatesCatalogs(unittest.TestCase):
         data = json.loads(raw.decode("utf-8"))
         self.assertIn("packages.aarch64-linux.preset-starter", data)
         self.assertIn("packages.x86_64-linux.preset-starter", data)
+        self.assertIn("packages.aarch64-linux.panvk-universal", data)
+        self.assertIn("packages.aarch64-linux.opengl-driver-panvk-universal", data)
+        self.assertNotIn("packages.x86_64-linux.panvk-universal", data)
+        self.assertEqual(
+            data["packages.aarch64-linux.panvk-universal"]["pname"],
+            "panvk-oronix-universal",
+        )
         self.assertEqual(
             data["packages.aarch64-linux.preset-starter"]["pname"],
             "oronix-preset-starter",
