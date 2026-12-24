@@ -24,10 +24,11 @@ in
       htop
       pdfarranger
       gnome-text-editor
+      zenity
       vulkan-tools
     ];
     meta = {
-      description = "Oronix Starter Desktop preset (Kitty, PDF Arranger, GNOME Text Editor, fastfetch, htop, vulkan-tools)";
+      description = "Oronix Starter Desktop preset (Kitty, PDF Arranger, GNOME Text Editor, zenity, fastfetch, htop, vulkan-tools)";
       platforms = commonPlatforms;
     };
   };
@@ -37,13 +38,14 @@ in
     ignoreCollisions = true;
     paths = with pkgs; [
       kdePackages.dolphin
+      kdePackages.kdialog
       kdePackages.kde-cli-tools
       shared-mime-info
       kdePackages.kio-extras
       kdePackages.breeze-icons
     ];
     meta = {
-      description = "Oronix KDE File Manager Suite preset (Dolphin, KIO plugins, MIME database, Breeze icons)";
+      description = "Oronix KDE File Manager Suite preset (Dolphin, kdialog, KIO plugins, MIME database, Breeze icons)";
       platforms = commonPlatforms;
     };
   };
@@ -88,9 +90,10 @@ in
       ripgrep
       fd
       foot
+      zenity
     ];
     meta = {
-      description = "Oronix VSCodium + Zed Dev Workspace preset";
+      description = "Oronix VSCodium + Zed Dev Workspace preset (with zenity native file dialogs)";
       platforms = commonPlatforms;
     };
   };

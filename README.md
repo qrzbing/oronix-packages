@@ -24,11 +24,11 @@ Oronix 官方外部 Nix Flake 与静态元数据目录仓库，提供零编译�
 | `fonts-conf` | Oronix fontconfig XML (Android font filtering, Office metric fallbacks, Latin + CJK SC priority) |
 | `gpu-tools` | `oronix-gpu-info` Vulkan & Wayland EGL inspection script |
 | `ai-tools` | `oronix-ai-devices` & `oronix-llama-webui` local Vulkan AI helper scripts |
-| `preset-starter` | `kitty`, `fastfetch`, `htop`, `pdfarranger`, `gnome-text-editor`, `vulkan-tools` |
-| `preset-kde` | Dolphin, `kde-cli-tools`, `shared-mime-info`, `kio-extras`, `breeze-icons` |
+| `preset-starter` | `kitty`, `fastfetch`, `htop`, `pdfarranger`, `gnome-text-editor`, `zenity`, `vulkan-tools` |
+| `preset-kde` | Dolphin, `kdialog`, `kde-cli-tools`, `shared-mime-info`, `kio-extras`, `breeze-icons` |
 | `preset-gpu-benchmark` | `vkmark`, `glmark2`, `mesa-demos`, `vulkan-tools`, `gpu-tools` |
 | `preset-creative` | `blender`, `krita`, `breeze-icons` |
-| `preset-dev` | `vscodium`, `zed-editor`, `git`, `ripgrep`, `fd`, `foot` |
+| `preset-dev` | `vscodium`, `zed-editor`, `git`, `ripgrep`, `fd`, `foot`, `zenity` |
 | `preset-vulkan-ai` | `llama-cpp-vulkan`, `vulkan-tools`, `curl`, `ai-tools` |
 | `preset-office-fonts` | `carlito`, `caladea`, `liberation_ttf`, `dejavu_fonts` |
 

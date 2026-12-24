@@ -887,8 +887,8 @@
         "zh-CN": "桌面入门套件预设"
       },
       "description": {
-        "en": "Lightweight all-FOSS beginner bundle: Kitty, PDF Arranger, GNOME Text Editor, fastfetch, htop, and vulkan-tools.",
-        "zh-CN": "轻量全开源入门套件包：Kitty、PDF Arranger、GNOME 文本编辑器、fastfetch、htop 与 vulkan-tools。"
+        "en": "Lightweight all-FOSS beginner bundle: Kitty, PDF Arranger, GNOME Text Editor, zenity native Linux file dialogs, fastfetch, htop, and vulkan-tools.",
+        "zh-CN": "轻量全开源入门套件包：Kitty、PDF Arranger、GNOME 文本编辑器、zenity 原生 Linux 文件对话框、fastfetch、htop 与 vulkan-tools。"
       },
       "categories": ["oronix"],
       "unfree": false,
@@ -921,8 +921,8 @@
         "zh-CN": "开发工作站预设"
       },
       "description": {
-        "en": "Curated coding bundle combining VSCodium, Zed Editor, Git, ripgrep, fd, and Foot terminal.",
-        "zh-CN": "精选开发套件包：VSCodium、Zed 编辑器、Git、ripgrep、fd 与 Foot 终端。"
+        "en": "Curated coding bundle combining VSCodium, Zed Editor, Git, ripgrep, fd, Foot terminal, and zenity native Linux file dialogs.",
+        "zh-CN": "精选开发套件包：VSCodium、Zed 编辑器、Git、ripgrep、fd、Foot 终端与 zenity 原生 Linux 文件对话框。"
       },
       "categories": ["oronix"],
       "unfree": false,
@@ -955,8 +955,8 @@
         "zh-CN": "KDE 文件管理预设"
       },
       "description": {
-        "en": "Complete Dolphin file manager environment with KIO plugins, MIME database, and Breeze icons.",
-        "zh-CN": "完整的 Dolphin 文件管理套件，包含 KIO 扩展、MIME 数据库与 Breeze 图标。"
+        "en": "Complete Dolphin file manager environment with kdialog native Linux file dialogs, KIO plugins, MIME database, and Breeze icons.",
+        "zh-CN": "完整的 Dolphin 文件管理套件，包含 kdialog 原生 Linux 文件对话框、KIO 扩展、MIME 数据库与 Breeze 图标。"
       },
       "categories": ["oronix"],
       "unfree": false,

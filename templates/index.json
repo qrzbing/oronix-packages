@@ -9,8 +9,8 @@
         "zh-CN": "桌面入门套件"
       },
       "description": {
-        "en": "Lightweight all-FOSS starter bundle with Kitty GPU terminal, PDF Arranger, GNOME Text Editor, htop/fastfetch, and a one-tap vkcube Vulkan test.",
-        "zh-CN": "轻量全开源入门套件，预装 Kitty GPU 终端、PDF Arranger、GNOME 文本编辑器、htop/fastfetch 与一键 vkcube Vulkan 3D 测试。"
+        "en": "Lightweight all-FOSS starter bundle with Kitty GPU terminal, PDF Arranger, GNOME Text Editor, zenity native Linux file dialogs, htop/fastfetch, and a one-tap vkcube Vulkan test.",
+        "zh-CN": "轻量全开源入门套件，预装 Kitty GPU 终端、PDF Arranger、GNOME 文本编辑器、zenity 原生 Linux 文件对话框、htop/fastfetch 与一键 vkcube Vulkan 3D 测试。"
       },
       "suggestedName": "Starter",
       "sizeTier": "light",
@@ -57,8 +57,8 @@
         "zh-CN": "KDE 文件管理完整套件"
       },
       "description": {
-        "en": "Pre-installs Dolphin file manager, default MIME associations, thumbnails/KIO plugins, and Breeze icons out of the box.",
-        "zh-CN": "预装 Dolphin 文件管理器及默认应用关联、MIME 数据库、缩略图/协议扩展与 Breeze 图标，开箱即用。"
+        "en": "Pre-installs Dolphin file manager, kdialog native Linux file dialogs, default MIME associations, thumbnails/KIO plugins, and Breeze icons out of the box.",
+        "zh-CN": "预装 Dolphin 文件管理器、kdialog 原生 Linux 文件对话框及默认应用关联、MIME 数据库、缩略图/协议扩展与 Breeze 图标，开箱即用。"
       },
       "suggestedName": "KDE Desktop",
       "sizeTier": "medium",
@@ -176,8 +176,8 @@
         "zh-CN": "VSCodium + Zed 开发工作站"
       },
       "description": {
-        "en": "Pre-installs VSCodium, Zed Editor, Git, ripgrep, fd, and foot terminal with unprivileged dev user, Zink, and browser/Electron sandbox compatibility.",
-        "zh-CN": "预装 VSCodium、Zed 编辑器、Git、ripgrep、fd 与 foot 终端，预设普通用户 dev、Zink 加速与浏览器/Electron 沙盒兼容。"
+        "en": "Pre-installs VSCodium, Zed Editor, Git, ripgrep, fd, foot terminal, and zenity native Linux file dialogs with unprivileged dev user, Zink, and browser/Electron sandbox compatibility.",
+        "zh-CN": "预装 VSCodium、Zed 编辑器、Git、ripgrep、fd、foot 终端与 zenity 原生 Linux 文件对话框，预设普通用户 dev、Zink 加速与浏览器/Electron 沙盒兼容。"
       },
       "suggestedName": "Dev",
       "sizeTier": "large",
