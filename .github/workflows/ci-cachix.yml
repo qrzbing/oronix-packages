@@ -30,7 +30,7 @@ jobs:
 
       - name: Run Python unit tests
         run: |
-          python3 -m unittest discover -s tests -v
+          PYTHONPATH=pkgs/doctor/src python3 -m unittest discover -s tests -v
 
       - name: Cross-validate JSON catalogs against Nix flake
         run: |
@@ -119,6 +119,7 @@ jobs:
           # like blender/krita/vscodium/llama-cpp-vulkan that already live on cache.nixos.org).
           attrs=(
             fonts-conf
+            doctor
             gpu-tools
             ai-tools
             box64-wine

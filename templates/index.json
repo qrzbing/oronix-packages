@@ -9,8 +9,8 @@
         "zh-CN": "桌面入门套件"
       },
       "description": {
-        "en": "Lightweight all-FOSS starter bundle with Kitty GPU terminal, PDF Arranger, GNOME Text Editor, zenity native Linux file dialogs, htop/fastfetch, and a one-tap vkcube Vulkan test.",
-        "zh-CN": "轻量全开源入门套件，预装 Kitty GPU 终端、PDF Arranger、GNOME 文本编辑器、zenity 原生 Linux 文件对话框、htop/fastfetch 与一键 vkcube Vulkan 3D 测试。"
+        "en": "Lightweight all-FOSS starter bundle with Kitty GPU terminal, PDF Arranger, GNOME Text Editor, zenity native Linux file dialogs, htop/fastfetch, Oronix Doctor diagnostics, and a one-tap vkcube Vulkan test.",
+        "zh-CN": "轻量全开源入门套件，预装 Kitty GPU 终端、PDF Arranger、GNOME 文本编辑器、zenity 原生 Linux 文件对话框、htop/fastfetch、Oronix 系统体检与一键 vkcube Vulkan 3D 测试。"
       },
       "suggestedName": "Starter",
       "sizeTier": "light",
@@ -84,8 +84,8 @@
         "zh-CN": "GPU 性能基准演示"
       },
       "description": {
-        "en": "Pre-installs vkmark, glmark2, mesa-demos, and vulkan-tools with Zink enabled plus one-tap Vulkan/EGL info and 1080p benchmark launchers.",
-        "zh-CN": "预装 vkmark、glmark2、mesa-demos 与 vulkan-tools，默认开启 Zink 并附带 Vulkan/EGL 检测与 1080p 基准测试一键入口。"
+        "en": "Pre-installs vkmark, glmark2, mesa-demos, vulkan-tools, and Oronix Doctor with Zink enabled plus one-tap Vulkan/EGL info and 1080p benchmark launchers.",
+        "zh-CN": "预装 vkmark、glmark2、mesa-demos、vulkan-tools 与 Oronix 系统体检，默认开启 Zink 并附带 Vulkan/EGL 检测与 1080p 基准测试一键入口。"
       },
       "suggestedName": "GPU Demo",
       "sizeTier": "light",
