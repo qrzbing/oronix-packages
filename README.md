@@ -2,15 +2,15 @@
 
 Official external Nix Flake and static metadata catalog for **[Oronix](https://github.com/qrzbing/oronix)** (rootless Linux GUI runtime on Android).
 
-Oronix 官方外部 Nix Flake 与静态元数据目录仓库，提供零编译移动端软件包、预构建 Turnip KGSL Vulkan 驱动与官方实例预设。
+Oronix 官方外部 Nix Flake 与静态元数据目录仓库，提供零编译移动端软件包、预构建 Turnip（高通 Adreno）/ PanVK-kbase（Mali）Vulkan 驱动与官方实例预设。
 
 ---
 
 ## Architecture / 仓库结构
 
-- **Zero C compilation on mobile / 移动端零 C 编译**: Heavy upstream packages come straight from `cache.nixos.org`; Turnip derivations wrap prebuilt glibc `-Linux.zip` releases with `stdenvNoCC + autoPatchelfHook + unzip`.
+- **Zero C compilation on mobile / 移动端零 C 编译**: Heavy upstream packages come straight from `cache.nixos.org`; Turnip and PanVK-kbase derivations wrap prebuilt ARM64 glibc releases with `stdenvNoCC + autoPatchelfHook + unzip` (`patchelf` normalizes `libSPIRV-Tools-shared.so` for PanVK).
 - **Single source of truth / 单一事实来源**:
-  - `drivers/drivers.json` — Daily-updated static Turnip catalog (`The412Banner/Banners-Turnip` host + guest assets, SHA-256 digests, variant fallback orders, and Adreno/SoC recommendation rules). `pkgs/turnip/default.nix` reads this file directly.
+  - `drivers/drivers.json` — Daily-updated static GPU driver catalog (`schemaVersion: 1`, backward-compatible top-level Turnip catalog from `The412Banner/Banners-Turnip` plus `families.panvk` from `zenithblue-oss/panvk-kbase-android`, SHA-256 digests, variant fallback orders, and multi-vendor `deviceRules` including `unsupportedRules` & `familyRules`). `pkgs/turnip/default.nix` and `pkgs/panvk/default.nix` read this file directly.
   - `templates/index.json` — Static catalog of official Oronix instance presets with bilingual (`en` / `zh-CN`) metadata, portable instance settings, and thin CLI launchers.
   - `store/index.json` & `store/featured.json` — Prebuilt lightweight flake package index (`NixStoreLogic.trimPackagesJson` compatible) and curated bilingual store showcase catalog.
   - `pkgs/` — Modular Nix derivations exported via `packages`, `overlays.default`, and `checks`.
@@ -22,7 +22,7 @@ Oronix 官方外部 Nix Flake 与静态元数据目录仓库，提供零编译�
 | Attribute | Description / 说明 |
 | --- | --- |
 | `fonts-conf` | Oronix fontconfig XML (Android font filtering, Office metric fallbacks, Latin + CJK SC priority) |
-| `gpu-tools` | `oronix-gpu-info` Vulkan & Wayland EGL inspection script |
+| `gpu-tools` | `oronix-gpu-info` Vulkan & Wayland EGL inspection script + `oronix-gpu-smoke` 7-step GPU smoke check (`--report`) |
 | `ai-tools` | `oronix-ai-devices` & `oronix-llama-webui` local Vulkan AI helper scripts |
 | `preset-starter` | `kitty`, `fastfetch`, `htop`, `pdfarranger`, `gnome-text-editor`, `zenity`, `vulkan-tools` |
 | `preset-kde` | Dolphin, `kdialog`, `kde-cli-tools`, `shared-mime-info`, `kio-extras`, `breeze-icons` |
@@ -42,6 +42,8 @@ Oronix 官方外部 Nix Flake 与静态元数据目录仓库，提供零编译�
 | `preset-steam-arm64` | `steam-arm64` + `dejavu_fonts` |
 | `turnip-<slug>` | Prebuilt glibc KGSL Turnip Vulkan ICD for each variant in `drivers/drivers.json` (`standard`, `a8xx`, `banners-aio`, `8g2-oneui`, `710-720-test`) |
 | `opengl-driver-turnip-<slug>` | Ready-to-mount `/run/opengl-driver` `buildEnv` (`hiPrio turnip-<slug>` + `lowPrio mesa`) |
+| `panvk-<slug>` | Prebuilt glibc PanVK-kbase Vulkan ICD for Mali v6–v14 (`universal`, `/dev/mali0`, `libSPIRV-Tools-shared.so` patched) |
+| `opengl-driver-panvk-<slug>` | Ready-to-mount `/run/opengl-driver` `buildEnv` (`hiPrio panvk-<slug>` + `lowPrio mesa`) |
 
 ## Native ARM64 Steam Usage / 原生 ARM64 Steam 使用说明
 
@@ -102,7 +104,7 @@ oronix-steam-arm64 stop
 
 ## Binary Cache / 二进制缓存
 
-Lightweight Oronix derivations (`fonts-conf`, `gpu-tools`, `ai-tools`, `box64-wine`, `turnip-*`) are built on `aarch64-linux` CI and published to **`honkai.cachix.org`**:
+Lightweight Oronix derivations (`fonts-conf`, `gpu-tools`, `ai-tools`, `box64-wine`, `steam-arm64`, `turnip-*`, `panvk-*`, `opengl-driver-panvk-*`) are built on `aarch64-linux` CI (with `readelf -d` + `ldd -r` + `ctypes.CDLL(..., os.RTLD_NOW)` dynamic-linking verification for PanVK) and published to **`honkai.cachix.org`**:
 
 ```ini
 extra-substituters = https://honkai.cachix.org
