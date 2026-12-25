@@ -1,4 +1,4 @@
-name: Build PanVK Hotfix (Mesa 27 + PR #66)
+name: "Build PanVK Hotfix (Mesa 27 + PR #66)"
 
 on:
   workflow_dispatch:
@@ -117,7 +117,7 @@ jobs:
           "$RUNNER_TEMP/mesa-venv/bin/meson" --version
           pkg-config --atleast-version=2024.1 SPIRV-Tools
 
-      - name: Fetch Mesa base, upstream patches, and apply PR #66 hotfix
+      - name: "Fetch Mesa base, upstream patches, and apply PR #66 hotfix"
         run: |
           set -euo pipefail
           WORK="$RUNNER_TEMP/panvk-guest"
@@ -199,6 +199,7 @@ jobs:
             -Dgallium-drivers= \
             -Dvulkan-drivers=panfrost \
             -Dpanfrost-kmds=kbase \
+            -Dpanfrost-rust=false \
             -Dplatforms= \
             -Dglx=disabled -Degl=disabled -Dgbm=disabled \
             -Dopengl=false -Dgles1=disabled -Dgles2=disabled \
@@ -247,6 +248,7 @@ jobs:
             -Dgallium-drivers= \
             -Dvulkan-drivers=panfrost \
             -Dpanfrost-kmds=kbase \
+            -Dpanfrost-rust=false \
             -Dmesa-clc=system \
             -Dprecomp-compiler=system \
             -Dllvm=disabled \
@@ -490,7 +492,7 @@ jobs:
           "$RUNNER_TEMP/mesa-venv/bin/meson" --version
           pkg-config --atleast-version=2024.1 SPIRV-Tools
 
-      - name: Fetch Mesa base, upstream patches, and apply PR #66 hotfix
+      - name: "Fetch Mesa base, upstream patches, and apply PR #66 hotfix"
         run: |
           set -euo pipefail
           WORK="$RUNNER_TEMP/panvk-host"
@@ -572,6 +574,7 @@ jobs:
             -Dgallium-drivers= \
             -Dvulkan-drivers=panfrost \
             -Dpanfrost-kmds=kbase \
+            -Dpanfrost-rust=false \
             -Dplatforms= \
             -Dglx=disabled -Degl=disabled -Dgbm=disabled \
             -Dopengl=false -Dgles1=disabled -Dgles2=disabled \
@@ -643,6 +646,7 @@ jobs:
             -Dgallium-drivers= \
             -Dvulkan-drivers=panfrost \
             -Dpanfrost-kmds=kbase \
+            -Dpanfrost-rust=false \
             -Dmesa-clc=system \
             -Dprecomp-compiler=system \
             -Dllvm=disabled \
