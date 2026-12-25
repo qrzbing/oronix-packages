@@ -81,6 +81,7 @@ class TestLiveStoreAndTemplatesCatalogs(unittest.TestCase):
             for app in preset.get("customApps", []):
                 self.assertNotIn("\n", app["exec"])
                 self.assertNotIn("sh -c", app["exec"])
+                self.assertNotIn("vkcube-wayland", app["exec"])
 
     def test_live_store_index_under_size_limit(self) -> None:
         path = REPO_ROOT / "store" / "index.json"

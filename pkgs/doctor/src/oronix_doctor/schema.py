@@ -109,8 +109,8 @@ LAB_TESTS: dict[str, dict[str, Any]] = {
         "timeout_sec": 6.0,
         "title_en": "Wayland Vulkan Cube (vkcube)",
         "title_zh": "Wayland Vulkan 立方体 (vkcube)",
-        "desc_en": "Runs vkcube-wayland for 6s to verify Wayland Vulkan presentation.",
-        "desc_zh": "限时 6 秒运行 vkcube-wayland 验证 Wayland Vulkan 渲染窗口。",
+        "desc_en": "Runs vkcube (Wayland) for 6s to verify Wayland Vulkan presentation.",
+        "desc_zh": "限时 6 秒运行 vkcube (Wayland) 验证 Wayland Vulkan 渲染窗口。",
     },
     "glmark2": {
         "id": "glmark2",

@@ -45,7 +45,7 @@
         {
           "key": "builtin:starter-vkcube",
           "name": "3D GPU Test (vkcube)",
-          "exec": "vkcube-wayland",
+          "exec": "vkcube --wsi wayland",
           "terminal": false
         }
       ]
@@ -126,7 +126,7 @@
         {
           "key": "builtin:gpu-vkcube",
           "name": "vkcube (Wayland)",
-          "exec": "vkcube-wayland",
+          "exec": "vkcube --wsi wayland",
           "terminal": false
         }
       ]

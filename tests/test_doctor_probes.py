@@ -10,6 +10,7 @@ import signal
 import socket
 import stat
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -1310,6 +1311,49 @@ class TestEngineIsolationSecurityAndLab(unittest.TestCase):
                 self.assertFalse(res["ok"])
                 self.assertEqual(res["status"], STATUS_FAIL)
                 self.assertIn("exec format error", res["output"])
+
+    def test_lab_vkcube_command_selection_and_copy(self) -> None:
+        # Unified vulkan-tools provides `vkcube` only; must pass `--wsi wayland`.
+        with mock.patch(
+            "shutil.which",
+            side_effect=lambda name: "/nix/store/vt/bin/vkcube" if name == "vkcube" else None,
+        ), mock.patch(
+            "subprocess.run",
+            side_effect=subprocess.TimeoutExpired(cmd=["vkcube"], timeout=1.0, output="Selected GPU 0"),
+        ) as mock_run:
+            res = run_lab_test("vkcube", timeout_sec=1.0)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["status"], STATUS_PASS)
+            mock_run.assert_called_once()
+            self.assertEqual(
+                mock_run.call_args.args[0],
+                ["/nix/store/vt/bin/vkcube", "--wsi", "wayland"],
+            )
+
+        # Legacy `vkcube-wayland` binary must be launched directly without `--wsi wayland`.
+        with mock.patch(
+            "shutil.which",
+            side_effect=lambda name: "/usr/bin/vkcube-wayland" if name == "vkcube-wayland" else "/usr/bin/vkcube",
+        ), mock.patch(
+            "subprocess.run",
+            return_value=subprocess.CompletedProcess(args=["/usr/bin/vkcube-wayland"], returncode=0, stdout="", stderr=""),
+        ) as mock_run:
+            res = run_lab_test("vkcube", timeout_sec=1.0)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["status"], STATUS_PASS)
+            mock_run.assert_called_once()
+            self.assertEqual(mock_run.call_args.args[0], ["/usr/bin/vkcube-wayland"])
+
+        # Missing binary copy and metadata must refer to `vkcube`, not nonexistent `vkcube-wayland`.
+        with mock.patch("shutil.which", return_value=None):
+            res = run_lab_test("vkcube", timeout_sec=1.0)
+            self.assertEqual(res["status"], STATUS_SKIP)
+            self.assertIn("vkcube", res["summary_en"])
+            self.assertNotIn("vkcube-wayland", res["summary_en"])
+            self.assertNotIn("vkcube-wayland", res["summary_zh"])
+
+        self.assertNotIn("vkcube-wayland", LAB_TESTS["vkcube"]["desc_en"])
+        self.assertNotIn("vkcube-wayland", LAB_TESTS["vkcube"]["desc_zh"])
 
 
 if __name__ == "__main__":

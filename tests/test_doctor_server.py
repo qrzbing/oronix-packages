@@ -729,6 +729,8 @@ class TestUiHtmlAndI18nContract(unittest.TestCase):
             self.assertIn(sub, i18n.SUBSYSTEM_NAMES)
         for lid in ("vkcube", "glmark2", "audio_beep", "zenity_ime"):
             self.assertIn(lid, i18n.LAB_INFO)
+        self.assertNotIn("vkcube-wayland", i18n.LAB_INFO["vkcube"]["title_en"])
+        self.assertNotIn("vkcube-wayland", i18n.LAB_INFO["vkcube"]["title_zh"])
         for rem in (
             "memfd_fix_upgrade",
             "moz_shm_no_seals_conflict",

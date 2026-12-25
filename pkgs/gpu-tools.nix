@@ -38,7 +38,7 @@ pkgs.runCommand "oronix-gpu-tools"
       2. GPU & dma_heap device nodes (/dev/mali0, /dev/kgsl-3d0, /dev/dma_heap/*)
       3. Vulkan summary (vulkaninfo --summary)
       4. Wayland EGL / Zink info (eglinfo -p wayland -B)
-      5. Wayland Vulkan cube (vkcube-wayland / vkcube)
+      5. Wayland Vulkan cube (vkcube / vkcube-wayland)
       6. Wayland OpenGL / Zink benchmark (glmark2-wayland)
       7. Firefox Wayland smoke launch (isolated temp profile)
 
@@ -202,7 +202,7 @@ pkgs.runCommand "oronix-gpu-tools"
       echo
 
       # Step 5: Wayland Vulkan cube (5s timeout)
-      echo "[5/7] Wayland Vulkan cube (vkcube-wayland, timeout 5s)"
+      echo "[5/7] Wayland Vulkan cube (vkcube --wsi wayland, timeout 5s)"
       if [ -z "''${WAYLAND_DISPLAY:-}" ]; then
         echo "  => [SKIP] WAYLAND_DISPLAY is unset"
         SKIP=$((SKIP + 1))

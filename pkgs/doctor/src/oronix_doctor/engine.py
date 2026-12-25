@@ -724,12 +724,14 @@ def run_lab_test(lab_id: str, timeout_sec: float | None = None) -> dict[str, Any
                 exit_code=None,
                 t0=t0,
                 output="",
-                summary_en="vkcube-wayland is not installed (install preset-gpu-benchmark or vulkan-tools).",
-                summary_zh="未安装 vkcube-wayland（可在软件商店安装 GPU 基准预设或 vulkan-tools）。",
+                summary_en="vkcube is not installed (install preset-gpu-benchmark or vulkan-tools).",
+                summary_zh="未安装 vkcube（可在软件商店安装 GPU 基准预设或 vulkan-tools）。",
             )
+        # Unified vulkan-tools ships only `vkcube`; pass `--wsi wayland` so Xwayland DISPLAY never hijacks WSI.
+        cmd = [exe, "--wsi", "wayland"] if os.path.basename(exe) == "vkcube" else [exe]
         try:
             proc = subprocess.run(
-                [exe],
+                cmd,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,

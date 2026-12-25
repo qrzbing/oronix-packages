@@ -85,8 +85,8 @@ PROBE_TITLES: dict[str, dict[str, str]] = {
 
 LAB_INFO: dict[str, dict[str, str]] = {
     "vkcube": {
-        "title_zh": "vkcube-wayland 渲染测试",
-        "title_en": "vkcube-wayland Render Test",
+        "title_zh": "vkcube (Wayland) 渲染测试",
+        "title_en": "vkcube (Wayland) Render Test",
         "desc_zh": "限时 6 秒拉起原生 Wayland Vulkan 旋转立方体窗口，验证驱动与呈现管线。",
         "desc_en": "Runs a 6s Wayland Vulkan spinning cube window to verify driver and present path.",
     },
