@@ -155,6 +155,10 @@ REMEDIATIONS: dict[str, dict[str, str]] = {
         "zh-CN": "wl-dmabuf 标记与 PANVK_KBASE_DRI3 配置不一致，请重启实例或检查 图形模式 设置。",
         "en": "wl-dmabuf marker mismatches PANVK_KBASE_DRI3; restart the instance or check Graphics settings.",
     },
+    "panvk_sync_file_fd_leak": {
+        "zh-CN": "当前 PanVK-kbase 在 Linux >= 6.0 存在已知 sync_file FD 泄漏（上游 PR #66 未合并），耗尽 RLIMIT_NOFILE 后会报 ErrorOutOfHostMemory 并卡死。建议宿主机 GPU 切为「系统 Vulkan」、留意 /proc/<pid>/fd，并在含修复版本发布后升级 Guest PanVK。",
+        "en": "Known PanVK-kbase sync_file FD leak on Linux >= 6.0 (upstream PR #66 unmerged): exhausts RLIMIT_NOFILE (~2 FDs/frame) causing ErrorOutOfHostMemory/hangs. Set Host GPU mode to System Vulkan, monitor /proc/<pid>/fd, and upgrade Guest PanVK once patched.",
+    },
     "gpu_vulkan_egl_failed": {
         "zh-CN": "Vulkan/EGL 初始化失败，请在 Oronix → 实例设置 → 图形模式 切换渲染后端，或进入 日志 → 一键上报。",
         "en": "Vulkan/EGL init failed; switch renderer in Oronix → Instance Settings → Graphics or use Logs → One-tap Report.",

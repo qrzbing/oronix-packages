@@ -733,6 +733,7 @@ class TestUiHtmlAndI18nContract(unittest.TestCase):
             "memfd_fix_upgrade",
             "moz_shm_no_seals_conflict",
             "zinkkopper_relr_crash",
+            "panvk_sync_file_fd_leak",
             "uinput_fpc_ghost",
             "portal_dbus_down",
             "nix_cache_hijacked",

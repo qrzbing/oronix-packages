@@ -7,6 +7,9 @@ import errno
 import glob
 import json
 import os
+import platform
+import re
+import resource
 import shutil
 import stat
 import struct
@@ -37,6 +40,239 @@ _VK_DEVICE_TYPE_NAMES: dict[int, str] = {
     3: "VIRTUAL_GPU",
     4: "CPU",
 }
+
+_KERNEL_VER_RE = re.compile(r"^(\d+)\.(\d+)")
+_PANVK_STORE_TAG_RE = re.compile(r"-panvk-oronix-[a-z0-9]+-([A-Za-z0-9._+-]+)(?:/|$)")
+_PANVK_UPSTREAM_INFO_RE = re.compile(
+    rb"\x00(Mesa (\d+\.\d+\.\d+[-.0-9A-Za-z]*) \(git-([0-9a-f]{7,40})(?:, [^)\x00]*)?\))\x00"
+)
+_PANVK_LEGACY_INFO_RE = re.compile(
+    rb"(PanVK-kbase ([^\x00]{1,64}) \(Mesa (\d+\.\d+\.\d+[-.0-9A-Za-z]*) \(git-([0-9a-f]{7,40})\)\))\x00"
+)
+_PANVK_PATCH_LEVEL_RE = re.compile(r"\bp0*(\d+)\b")
+_PANVK_HOTFIX_TAG_RE = re.compile(r"(?i)(?:-oronix[.-]|(?:\+|-)pr66\b)")
+
+# Known unpatched zenithblue-oss/panvk-kbase-android commits/tags affected by the
+# kbase_cpu_sync_wait_one() sync_file FD leak (upstream PR #66 unmerged).
+_PANVK_KNOWN_AFFECTED_GIT_PREFIXES: tuple[str, ...] = (
+    "795ca7ff",  # panvk-kbase-v26.3.1 (Mesa 26.3.0-devel p0175)
+    "fd636af8",  # upstream v27.0.0 (Mesa 27.0.0-devel without PR #66)
+    "5a07217f",  # panvk-kbase-v0.1.0-rc4 / beta.*
+    "54376028",  # panvk-kbase-v0.1.0-rc4-lowmem
+)
+_PANVK_KNOWN_AFFECTED_EXACT_TAGS: frozenset[str] = frozenset(
+    {
+        "panvk-kbase-v26.3.1",
+        "panvk-kbase-v27.0.0",
+    }
+)
+_PANVK_MAX_SCAN_FILE_BYTES = 128 * 1024 * 1024
+_PANVK_MAX_RODATA_BYTES = 64 * 1024 * 1024
+_PANVK_SCAN_CHUNK_BYTES = 256 * 1024
+_PANVK_SCAN_OVERLAP_BYTES = 256
+
+_PANVK_SYNC_LEAK_REM_EN = (
+    "Known PanVK-kbase sync_file FD leak on Linux >= 6.0 (upstream PR #66 unmerged): "
+    "exhausts RLIMIT_NOFILE (~2 FDs/frame) causing ErrorOutOfHostMemory/hangs. "
+    "Set Host GPU mode to System Vulkan, monitor /proc/<pid>/fd, and upgrade Guest PanVK once patched."
+)
+_PANVK_SYNC_LEAK_REM_ZH = (
+    "当前 PanVK-kbase 在 Linux >= 6.0 存在已知 sync_file FD 泄漏（上游 PR #66 未合并），"
+    "每帧泄漏约 2 个 FD，耗尽 RLIMIT_NOFILE 后会报 ErrorOutOfHostMemory 并卡死。"
+    "建议宿主机 GPU 切为「系统 Vulkan」、留意 /proc/<pid>/fd，并在含修复版本发布后升级 Guest PanVK。"
+)
+
+
+def _parse_kernel_major_minor(release: str) -> tuple[int, int] | None:
+    m = _KERNEL_VER_RE.match((release or "").strip())
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2)))
+
+
+def _get_nofile_limits() -> tuple[int | None, int | None]:
+    try:
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        return (None if soft < 0 else int(soft), None if hard < 0 else int(hard))
+    except (OSError, ValueError, AttributeError):
+        return (None, None)
+
+
+def _extract_panvk_store_tag(*paths: str) -> str:
+    for raw in paths:
+        if not raw:
+            continue
+        m = _PANVK_STORE_TAG_RE.search(raw)
+        if m:
+            return m.group(1)
+    return ""
+
+
+def _find_elf64_rodata_span(fh: Any, file_size: int) -> tuple[int, int] | None:
+    """Return (offset, size) of .rodata in a 64-bit ELF, or None if unavailable."""
+    fh.seek(0)
+    ehdr = fh.read(64)
+    if len(ehdr) < 64 or ehdr[:4] != b"\x7fELF" or ehdr[4] != 2:
+        return None
+    endian = "<" if ehdr[5] == 1 else (">" if ehdr[5] == 2 else "")
+    if not endian:
+        return None
+    (e_shoff,) = struct.unpack_from(endian + "Q", ehdr, 40)
+    e_shentsize, e_shnum, e_shstrndx = struct.unpack_from(endian + "HHH", ehdr, 58)
+    if (
+        e_shoff <= 0
+        or e_shentsize < 64
+        or e_shnum <= 0
+        or e_shnum > 4096
+        or e_shstrndx >= e_shnum
+        or e_shoff + e_shnum * e_shentsize > file_size
+    ):
+        return None
+
+    shstr_hdr_off = e_shoff + e_shstrndx * e_shentsize
+    fh.seek(shstr_hdr_off)
+    shstr_hdr = fh.read(64)
+    if len(shstr_hdr) < 64:
+        return None
+    shstr_off, shstr_sz = struct.unpack_from(endian + "QQ", shstr_hdr, 24)
+    if shstr_sz <= 0 or shstr_sz > 1024 * 1024 or shstr_off + shstr_sz > file_size:
+        return None
+
+    fh.seek(shstr_off)
+    shstrtab = fh.read(shstr_sz)
+    for idx in range(e_shnum):
+        fh.seek(e_shoff + idx * e_shentsize)
+        shdr = fh.read(64)
+        if len(shdr) < 64:
+            break
+        sh_name, _sh_type, _sh_flags, _sh_addr, sh_offset, sh_size = struct.unpack_from(
+            endian + "IIQQQQ", shdr, 0
+        )
+        if sh_name >= len(shstrtab):
+            continue
+        end = shstrtab.find(b"\x00", sh_name)
+        sec_name = shstrtab[sh_name : end if end >= 0 else len(shstrtab)]
+        if sec_name == b".rodata" and sh_size > 0 and sh_offset + sh_size <= file_size:
+            return (int(sh_offset), int(min(sh_size, _PANVK_MAX_RODATA_BYTES)))
+    return None
+
+
+def _inspect_panvk_binary(so_path: str) -> dict[str, Any]:
+    """Safely stream-scan .rodata of a PanVK ICD binary for kbase identity and PR #66 markers."""
+    info: dict[str, Any] = {
+        "scanned": False,
+        "is_kbase": False,
+        "driver_info": "",
+        "mesa_version": "",
+        "git_sha": "",
+        "has_sync_file_import": False,
+        "has_pr66_marker": False,
+        "has_unpatched_dup_str": False,
+    }
+    if not so_path:
+        return info
+    try:
+        st = os.stat(so_path)
+    except OSError:
+        return info
+    if not stat.S_ISREG(st.st_mode) or st.st_size <= 0 or st.st_size > _PANVK_MAX_SCAN_FILE_BYTES:
+        return info
+
+    try:
+        with open(so_path, "rb") as fh:
+            span = _find_elf64_rodata_span(fh, st.st_size)
+            if span is not None:
+                start_off, scan_len = span
+            else:
+                start_off, scan_len = 0, min(st.st_size, _PANVK_MAX_RODATA_BYTES)
+
+            fh.seek(start_off)
+            remaining = scan_len
+            prev_tail = b""
+            while remaining > 0:
+                chunk = fh.read(min(_PANVK_SCAN_CHUNK_BYTES, remaining))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+                buf = prev_tail + chunk
+
+                if not info["is_kbase"] and (
+                    b"PANVK_KBASE_DRI3" in buf
+                    or b"Invalid sync_file fd: %d" in buf
+                    or b"kbase_kmod" in buf
+                ):
+                    info["is_kbase"] = True
+                if not info["has_sync_file_import"] and b"Invalid sync_file fd: %d" in buf:
+                    info["has_sync_file_import"] = True
+                if not info["has_pr66_marker"] and b"sync_file duplication failed: %m" in buf:
+                    info["has_pr66_marker"] = True
+                if not info["has_unpatched_dup_str"] and b"dup() failed: %m" in buf:
+                    info["has_unpatched_dup_str"] = True
+
+                if not info["driver_info"]:
+                    m_up = _PANVK_UPSTREAM_INFO_RE.search(buf)
+                    if m_up:
+                        info["driver_info"] = m_up.group(1).decode("utf-8", errors="replace")
+                        info["mesa_version"] = m_up.group(2).decode("utf-8", errors="replace")
+                        info["git_sha"] = m_up.group(3).decode("utf-8", errors="replace")
+                    else:
+                        m_leg = _PANVK_LEGACY_INFO_RE.search(buf)
+                        if m_leg:
+                            info["driver_info"] = m_leg.group(1).decode("utf-8", errors="replace")
+                            info["mesa_version"] = m_leg.group(3).decode("utf-8", errors="replace")
+                            info["git_sha"] = m_leg.group(4).decode("utf-8", errors="replace")
+
+                prev_tail = buf[-_PANVK_SCAN_OVERLAP_BYTES:]
+            info["scanned"] = True
+    except OSError:
+        return info
+    return info
+
+
+def _classify_panvk_sync_file_status(bin_info: dict[str, Any], store_tag: str) -> str:
+    """Classify sync_file FD leak status with strict false-positive avoidance.
+
+    Returns one of: 'patched', 'affected_unpatched', 'not_kbase', 'unknown'.
+    """
+    if bin_info.get("has_pr66_marker"):
+        return "patched"
+
+    tag_low = (store_tag or "").strip().lower()
+    if tag_low and _PANVK_HOTFIX_TAG_RE.search(tag_low) and not bin_info.get("has_unpatched_dup_str"):
+        return "patched"
+
+    if bin_info.get("scanned") and not bin_info.get("is_kbase") and not tag_low:
+        return "not_kbase"
+
+    git_sha = str(bin_info.get("git_sha") or "").lower()
+    drv_info = str(bin_info.get("driver_info") or "")
+    has_sync_import = bool(bin_info.get("has_sync_file_import"))
+
+    known_affected_by_binary = False
+    if has_sync_import or bin_info.get("is_kbase"):
+        if any(git_sha.startswith(pfx) for pfx in _PANVK_KNOWN_AFFECTED_GIT_PREFIXES):
+            known_affected_by_binary = True
+        elif drv_info.startswith("PanVK-kbase "):
+            known_affected_by_binary = True
+        elif drv_info.startswith("Mesa 26.3.") and bin_info.get("has_unpatched_dup_str"):
+            m_pl = _PANVK_PATCH_LEVEL_RE.search(drv_info)
+            if m_pl and int(m_pl.group(1)) <= 175:
+                known_affected_by_binary = True
+
+    known_affected_by_tag = bool(
+        tag_low
+        and not _PANVK_HOTFIX_TAG_RE.search(tag_low)
+        and (
+            tag_low in _PANVK_KNOWN_AFFECTED_EXACT_TAGS
+            or tag_low.startswith("panvk-kbase-v0.1.0-")
+            or tag_low.startswith("g615-v11-csf-")
+        )
+    )
+
+    if known_affected_by_binary or known_affected_by_tag:
+        return "affected_unpatched"
+
+    return "unknown"
 
 
 def _errno_name(err: int) -> str:
@@ -98,6 +334,8 @@ def probe_device_nodes(*, dev_root: str = "/dev") -> ProbeResult:
         "nodes": nodes,
         "readable_gpu": readable_gpu,
         "readable_alloc": readable_alloc,
+        "mali_kbase_ready": ("/dev/mali0" in readable_gpu and bool(readable_alloc)),
+        "dma_heap_uncached": bool(nodes.get("/dev/dma_heap/system-uncached", {}).get("readable")),
     }
     detail = ", ".join(
         f"{k}={'OK' if v['readable'] else (v['errno'] or 'MISSING')}"
@@ -163,6 +401,7 @@ def _inspect_icd_json(path: str) -> dict[str, Any]:
         "real_path": os.path.realpath(path),
         "exists": os.path.isfile(path),
         "library_path": "",
+        "resolved_library_path": "",
         "library_exists": False,
         "family": "other",
         "error": "",
@@ -178,6 +417,8 @@ def _inspect_icd_json(path: str) -> dict[str, Any]:
         if lib:
             resolved_lib = lib if os.path.isabs(lib) else os.path.join(os.path.dirname(info["real_path"]), lib)
             info["library_exists"] = os.path.exists(resolved_lib) or ("/" not in lib)
+            if os.path.isfile(resolved_lib):
+                info["resolved_library_path"] = os.path.realpath(resolved_lib)
         # Per M1 F6: match package/library token on resolved target rather than buildEnv wrapper name.
         token = f"{os.path.basename(info['real_path'])} {lib} {info['real_path']}".lower()
         if "panvk" in token or "panfrost" in token:
@@ -195,8 +436,10 @@ def probe_icd_zink_shim(
     *,
     runtime_dir: str | None = None,
     icd_dir: str = "/run/opengl-driver/share/vulkan/icd.d",
+    kernel_release: str | None = None,
+    nofile_limit: tuple[int | None, int | None] | None = None,
 ) -> ProbeResult:
-    """#7 Verify VK_DRIVER_FILES, ICD JSONs, wl-dmabuf <-> PANVK_KBASE_DRI3, and libzinkkopper.so (isolated)."""
+    """#7 Verify VK_DRIVER_FILES, ICD JSONs, PanVK kbase/DRI3/sync_file health, and libzinkkopper.so (isolated)."""
     t0 = time.monotonic()
     rt_dir = runtime_dir or os.environ.get("XDG_RUNTIME_DIR") or "/run/user/0"
     vk_env = os.environ.get("VK_DRIVER_FILES") or os.environ.get("VK_ICD_FILENAMES") or ""
@@ -208,6 +451,10 @@ def probe_icd_zink_shim(
         os.environ.get("MESA_LOADER_DRIVER_OVERRIDE") == "zink"
         or os.environ.get("GALLIUM_DRIVER") == "zink"
     )
+    k_release = kernel_release if kernel_release is not None else platform.release()
+    k_ver = _parse_kernel_major_minor(k_release)
+    kernel_ge_6 = bool(k_ver is not None and k_ver >= (6, 0))
+    nofile_soft, nofile_hard = nofile_limit if nofile_limit is not None else _get_nofile_limits()
 
     env_icds = [_inspect_icd_json(p) for p in vk_env.split(":") if p.strip()]
     dir_icds = [_inspect_icd_json(p) for p in sorted(glob.glob(os.path.join(icd_dir, "*.json")))]
@@ -234,17 +481,41 @@ def probe_icd_zink_shim(
             return False
         rp = str(item.get("real_path", "")).lower()
         lp = str(item.get("library_path", "")).lower()
-        return "-panvk-oronix-" in rp or "-panvk-oronix-" in lp
+        rlp = str(item.get("resolved_library_path", "")).lower()
+        return "-panvk-oronix-" in rp or "-panvk-oronix-" in lp or "-panvk-oronix-" in rlp
 
+    active_panvk_icd: dict[str, Any] | None = None
     if env_icds:
-        is_panvk = any(
-            (item["exists"] and item["family"] == "panvk") or _is_oronix_panvk_icd(item)
-            for item in env_icds
-        )
+        for item in env_icds:
+            if (item["exists"] and item["family"] == "panvk") or _is_oronix_panvk_icd(item):
+                active_panvk_icd = item
+                break
+        is_panvk = active_panvk_icd is not None
     else:
-        is_panvk = marker_icd.lower().startswith("panfrost_icd.") or any(
-            _is_oronix_panvk_icd(item) for item in dir_icds
+        if marker_icd.lower().startswith("panfrost_icd."):
+            for item in dir_icds:
+                if item["exists"] and os.path.basename(item["path"]) == marker_icd:
+                    active_panvk_icd = item
+                    break
+        if active_panvk_icd is None:
+            for item in dir_icds:
+                if _is_oronix_panvk_icd(item):
+                    active_panvk_icd = item
+                    break
+        is_panvk = marker_icd.lower().startswith("panfrost_icd.") or active_panvk_icd is not None
+
+    panvk_bin: dict[str, Any] = {}
+    panvk_store_tag = ""
+    panvk_sync_status = ""
+    if is_panvk and active_panvk_icd is not None:
+        panvk_store_tag = _extract_panvk_store_tag(
+            str(active_panvk_icd.get("real_path", "")),
+            str(active_panvk_icd.get("resolved_library_path", "")),
+            str(active_panvk_icd.get("library_path", "")),
         )
+        panvk_so = str(active_panvk_icd.get("resolved_library_path") or "")
+        panvk_bin = _inspect_panvk_binary(panvk_so)
+        panvk_sync_status = _classify_panvk_sync_file_status(panvk_bin, panvk_store_tag)
 
     metrics: dict[str, Any] = {
         "vk_driver_files": vk_env,
@@ -253,13 +524,27 @@ def probe_icd_zink_shim(
         "families": active_families,
         "wl_dmabuf": wl_dmabuf_exists,
         "panvk_kbase_dri3": panvk_dri3,
+        "kernel_release": k_release,
+        "kernel_dma_buf_sync_file": kernel_ge_6,
+        "rlimit_nofile_soft": nofile_soft,
+        "rlimit_nofile_hard": nofile_hard,
         "zink_enabled": zink_env,
         "shim_exists": os.path.exists(shim_path),
         "shim_loaded": False,
     }
+    if is_panvk:
+        metrics.update(
+            {
+                "panvk_kbase": bool(panvk_bin.get("is_kbase") or panvk_store_tag),
+                "panvk_driver_info": str(panvk_bin.get("driver_info") or ""),
+                "panvk_store_tag": panvk_store_tag,
+                "panvk_sync_file_status": panvk_sync_status,
+            }
+        )
 
     errors: list[str] = []
-    warnings: list[str] = []
+    dri3_warnings: list[str] = []
+    other_warnings: list[str] = []
 
     for item in env_icds:
         if not item["exists"]:
@@ -271,11 +556,18 @@ def probe_icd_zink_shim(
 
     if is_panvk:
         if wl_dmabuf_exists and panvk_dri3 != "1":
-            warnings.append("wl-dmabuf is active for PanVK, but PANVK_KBASE_DRI3!=1")
+            dri3_warnings.append("wl-dmabuf is active for PanVK, but PANVK_KBASE_DRI3!=1")
         elif not wl_dmabuf_exists and panvk_dri3 == "1":
-            warnings.append("PANVK_KBASE_DRI3=1 is set while wl-dmabuf marker is absent")
+            dri3_warnings.append("PANVK_KBASE_DRI3=1 is set while wl-dmabuf marker is absent")
     if broken_pan_env:
-        warnings.append("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER is set (disrecommended)")
+        other_warnings.append("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER is set (disrecommended)")
+
+    panvk_sync_leak_active = bool(
+        is_panvk
+        and panvk_sync_status == "affected_unpatched"
+        and kernel_ge_6
+        and (panvk_dri3 == "1" or wl_dmabuf_exists)
+    )
 
     # Load libzinkkopper.so with RTLD_NOW inside this isolated child to catch RELR / symbol regressions.
     shim_error = ""
@@ -288,11 +580,21 @@ def probe_icd_zink_shim(
             errors.append(f"dlopen({shim_path}, RTLD_NOW) failed: {shim_error}")
 
     ms = int((time.monotonic() - t0) * 1000)
-    detail = (
-        f"families={active_families or ['none']}, dir_icds={len(dir_icds)}, "
-        f"wl_dmabuf={wl_dmabuf_exists}, PANVK_KBASE_DRI3={panvk_dri3 or 'unset'}, "
-        f"shim={'loaded' if metrics['shim_loaded'] else ('failed' if shim_error else 'absent')}"
-    )
+    detail_parts = [
+        f"families={active_families or ['none']}",
+        f"dir_icds={len(dir_icds)}",
+        f"wl_dmabuf={wl_dmabuf_exists}",
+        f"PANVK_KBASE_DRI3={panvk_dri3 or 'unset'}",
+        f"shim={'loaded' if metrics['shim_loaded'] else ('failed' if shim_error else 'absent')}",
+    ]
+    if is_panvk:
+        drv_label = panvk_bin.get("driver_info") or panvk_store_tag or "unknown"
+        nofile_lbl = f"{nofile_soft}/{nofile_hard}" if nofile_soft is not None else "unknown"
+        detail_parts.append(
+            f"panvk={drv_label}, sync_fix={panvk_sync_status or 'unknown'}, "
+            f"kernel={k_release or 'unknown'}, nofile={nofile_lbl}"
+        )
+    detail = ", ".join(detail_parts)
 
     if shim_error:
         return ProbeResult(
@@ -322,17 +624,51 @@ def probe_icd_zink_shim(
             metrics=metrics,
         )
 
-    if warnings:
+    if dri3_warnings:
         return ProbeResult(
             id="gpu.icd_zink_shim",
             subsystem="gpu",
             status=STATUS_WARN,
             duration_ms=ms,
-            summary="; ".join(warnings),
+            summary="; ".join(dri3_warnings + other_warnings),
             detail=detail,
             remediation_id="panvk_dri3_mismatch",
             remediation_en="PANVK_KBASE_DRI3 does not match /run/user/0/wl-dmabuf state; reopen shell or restart the instance.",
             remediation_zh="PanVK 的 PANVK_KBASE_DRI3 与 /run/user/0/wl-dmabuf 标记状态不一致，请重开终端或重启实例以重新同步环境。",
+            metrics=metrics,
+        )
+
+    if panvk_sync_leak_active:
+        ver_label = panvk_store_tag or panvk_bin.get("driver_info") or "panvk-kbase"
+        k_short = f"{k_ver[0]}.{k_ver[1]}" if k_ver else (k_release or ">=6.0")
+        nofile_note = f", NOFILE={nofile_soft}" if nofile_soft is not None else ""
+        return ProbeResult(
+            id="gpu.icd_zink_shim",
+            subsystem="gpu",
+            status=STATUS_WARN,
+            duration_ms=ms,
+            summary=(
+                f"Unpatched PanVK ({ver_label}) leaks sync_file FDs on kernel {k_short} "
+                f"with DRI3/dmabuf{nofile_note}"
+            ),
+            detail=detail,
+            remediation_id="panvk_sync_file_fd_leak",
+            remediation_en=_PANVK_SYNC_LEAK_REM_EN,
+            remediation_zh=_PANVK_SYNC_LEAK_REM_ZH,
+            metrics=metrics,
+        )
+
+    if other_warnings:
+        return ProbeResult(
+            id="gpu.icd_zink_shim",
+            subsystem="gpu",
+            status=STATUS_WARN,
+            duration_ms=ms,
+            summary="; ".join(other_warnings),
+            detail=detail,
+            remediation_id="panvk_dri3_mismatch",
+            remediation_en="Remove PAN_I_WANT_A_BROKEN_VULKAN_DRIVER from environment variables and restart the instance.",
+            remediation_zh="请移除环境变量 PAN_I_WANT_A_BROKEN_VULKAN_DRIVER 并重启实例。",
             metrics=metrics,
         )
 
@@ -415,7 +751,7 @@ def _probe_vulkan_via_cli(timeout_sec: float = 2.5) -> dict[str, Any] | None:
         if "=" not in line:
             continue
         key, val = [part.strip() for part in line.split("=", 1)]
-        if key in ("deviceName", "apiVersion", "deviceType", "driverName"):
+        if key in ("deviceName", "apiVersion", "deviceType", "driverName", "driverInfo", "driverVersion"):
             cur[key] = val
     if cur:
         devices.append(cur)
@@ -461,6 +797,11 @@ def _probe_vulkan_via_ctypes() -> dict[str, Any]:
         get_props = vk.vkGetPhysicalDeviceProperties
         get_props.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
         get_props.restype = None
+
+        get_props2 = getattr(vk, "vkGetPhysicalDeviceProperties2", None)
+        if get_props2 is not None:
+            get_props2.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+            get_props2.restype = None
     except AttributeError as exc:
         out["error"] = f"missing Vulkan symbol: {exc}"
         return out
@@ -472,7 +813,7 @@ def _probe_vulkan_via_ctypes() -> dict[str, Any]:
         applicationVersion=1,
         pEngineName=b"oronix-doctor",
         engineVersion=1,
-        apiVersion=(1 << 22),
+        apiVersion=(1 << 22) | (1 << 12),
     )
     ci = _VkInstanceCreateInfo(
         sType=1,  # VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO
@@ -486,6 +827,9 @@ def _probe_vulkan_via_ctypes() -> dict[str, Any]:
     )
     instance = ctypes.c_void_p(0)
     rc = create_inst(ctypes.byref(ci), None, ctypes.byref(instance))
+    if rc == -9:  # VK_ERROR_INCOMPATIBLE_DRIVER on strict Vulkan 1.0 loaders
+        app.apiVersion = 1 << 22
+        rc = create_inst(ctypes.byref(ci), None, ctypes.byref(instance))
     if rc != 0 or not instance.value:
         out["error"] = f"vkCreateInstance returned {rc}"
         return out
@@ -507,16 +851,40 @@ def _probe_vulkan_via_ctypes() -> dict[str, Any]:
         props_buf = ctypes.create_string_buffer(2048)
         for idx in range(min(cnt_buf.value, n)):
             get_props(arr[idx], props_buf)
-            api_ver, _drv_ver, _vendor, _dev_id, dev_type = struct.unpack_from("<5I", props_buf.raw, 0)
+            api_ver, drv_ver, _vendor, _dev_id, dev_type = struct.unpack_from("<5I", props_buf.raw, 0)
             name = props_buf.raw[20:276].split(b"\x00", 1)[0].decode("utf-8", errors="replace")
             api_str = f"{(api_ver >> 22) & 0x7F}.{(api_ver >> 12) & 0x3FF}.{api_ver & 0xFFF}"
-            out["devices"].append(
-                {
-                    "deviceName": name,
-                    "apiVersion": api_str,
-                    "deviceType": _VK_DEVICE_TYPE_NAMES.get(dev_type, str(dev_type)),
-                }
-            )
+            drv_ver_str = f"{(drv_ver >> 22) & 0x7F}.{(drv_ver >> 12) & 0x3FF}.{drv_ver & 0xFFF}"
+            drv_name = ""
+            drv_info = ""
+            # Query VkPhysicalDeviceDriverProperties via vkGetPhysicalDeviceProperties2 (Vulkan >= 1.1, LP64).
+            if (
+                get_props2 is not None
+                and api_ver >= ((1 << 22) | (1 << 12))
+                and ctypes.sizeof(ctypes.c_void_p) == 8
+            ):
+                try:
+                    drv_props = ctypes.create_string_buffer(544)
+                    struct.pack_into("<I4xQ", drv_props, 0, 1000196000, 0)
+                    props2 = ctypes.create_string_buffer(2048)
+                    struct.pack_into("<I4xQ", props2, 0, 1000059001, ctypes.addressof(drv_props))
+                    get_props2(arr[idx], props2)
+                    drv_name = drv_props.raw[20:276].split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
+                    drv_info = drv_props.raw[276:532].split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
+                except Exception:
+                    drv_name = ""
+                    drv_info = ""
+            entry: dict[str, str] = {
+                "deviceName": name,
+                "apiVersion": api_str,
+                "deviceType": _VK_DEVICE_TYPE_NAMES.get(dev_type, str(dev_type)),
+                "driverVersion": drv_ver_str,
+            }
+            if drv_name:
+                entry["driverName"] = drv_name
+            if drv_info:
+                entry["driverInfo"] = drv_info
+            out["devices"].append(entry)
     finally:
         destroy_inst(instance, None)
     return out
@@ -622,6 +990,9 @@ def probe_vulkan_egl() -> ProbeResult:
     dev_name = primary.get("deviceName", "")
     api_ver = primary.get("apiVersion", "")
     dev_type = primary.get("deviceType", "")
+    drv_name = primary.get("driverName", "")
+    drv_info = primary.get("driverInfo", "")
+    drv_ver = primary.get("driverVersion", "")
     is_sw_vk = bool(
         dev_name
         and (
@@ -637,6 +1008,9 @@ def probe_vulkan_egl() -> ProbeResult:
         "vk_device": dev_name,
         "vk_api": api_ver,
         "vk_device_type": dev_type,
+        "vk_driver_name": drv_name,
+        "vk_driver_info": drv_info,
+        "vk_driver_version": drv_ver,
         "vk_device_count": len(devices),
         "vk_software": is_sw_vk,
         "egl_source": egl.get("source", ""),
@@ -648,7 +1022,12 @@ def probe_vulkan_egl() -> ProbeResult:
 
     detail_parts = []
     if devices:
-        detail_parts.append(f"vk({vk['source']}): {dev_name} api={api_ver} type={dev_type}")
+        drv_suffix = ""
+        if drv_name or drv_info:
+            drv_suffix = f" driver={drv_name}" + (f" ({drv_info})" if drv_info else "")
+        elif drv_ver:
+            drv_suffix = f" driverVer={drv_ver}"
+        detail_parts.append(f"vk({vk['source']}): {dev_name} api={api_ver} type={dev_type}{drv_suffix}")
     elif vk.get("error"):
         detail_parts.append(f"vk({vk['source']}): {vk['error']}")
     if egl.get("ok"):

@@ -7,6 +7,7 @@ import json
 import math
 import os
 import platform
+import resource
 import secrets
 import shutil
 import signal
@@ -383,6 +384,14 @@ def read_host_facts(runtime_dir: str | None = None) -> dict[str, Any] | None:
     return filtered
 
 
+def _read_nofile_limits() -> tuple[int | None, int | None]:
+    try:
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        return (None if soft < 0 else int(soft), None if hard < 0 else int(hard))
+    except (OSError, ValueError, AttributeError):
+        return (None, None)
+
+
 def _collect_environment(runtime_dir: str | None) -> dict[str, Any]:
     rt_dir = runtime_dir if runtime_dir is not None else (os.environ.get("XDG_RUNTIME_DIR") or "/run/user/0")
     rt_ok = False
@@ -392,16 +401,21 @@ def _collect_environment(runtime_dir: str | None) -> dict[str, Any]:
     except OSError:
         rt_ok = False
 
+    nofile_soft, nofile_hard = _read_nofile_limits()
+
     return {
         "arch": platform.machine(),
         "kernel": platform.release(),
         "python": platform.python_version(),
+        "rlimit_nofile_soft": nofile_soft,
+        "rlimit_nofile_hard": nofile_hard,
         "wayland_display": redact_text(os.environ.get("WAYLAND_DISPLAY", ""), single_line=True),
         "x11_display": redact_text(os.environ.get("DISPLAY", ""), single_line=True),
         "vk_driver_files": redact_text(
             os.environ.get("VK_DRIVER_FILES") or os.environ.get("VK_ICD_FILENAMES") or "",
             single_line=True,
         ),
+        "panvk_kbase_dri3": redact_text(os.environ.get("PANVK_KBASE_DRI3", ""), single_line=True),
         "zink_enabled": (
             os.environ.get("MESA_LOADER_DRIVER_OVERRIDE") == "zink"
             or os.environ.get("GALLIUM_DRIVER") == "zink"
@@ -505,15 +519,23 @@ def format_text_report(report: DoctorReport, lang: str = "zh-CN") -> str:
         "[Environment]",
     ]
     env = report.environment or {}
+    nofile_soft = env.get("rlimit_nofile_soft")
+    nofile_hard = env.get("rlimit_nofile_hard")
+    nofile_part = f" | NOFILE: {nofile_soft}/{nofile_hard}" if nofile_soft is not None else ""
     lines.append(
-        f"Arch: {env.get('arch', '')} | Kernel: {env.get('kernel', '')} | Python: {env.get('python', '')}"
+        f"Arch: {env.get('arch', '')} | Kernel: {env.get('kernel', '')} | Python: {env.get('python', '')}{nofile_part}"
     )
     lines.append(
         f"Display: wayland={env.get('wayland_display') or 'unset'} | x11={env.get('x11_display') or 'unset'}"
     )
+    panvk_dri3_part = (
+        f" | panvk_dri3={env.get('panvk_kbase_dri3')}"
+        if env.get("panvk_kbase_dri3")
+        else ""
+    )
     lines.append(
         f"GPU: zink={'on' if env.get('zink_enabled') else 'off'} | "
-        f"vk_icd={env.get('vk_driver_files') or 'default'} | "
+        f"vk_icd={env.get('vk_driver_files') or 'default'}{panvk_dri3_part} | "
         f"fake_root={'yes' if env.get('is_fake_root') else 'no'}"
     )
 

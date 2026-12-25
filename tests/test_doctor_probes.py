@@ -43,6 +43,7 @@ from oronix_doctor.probes.display_probes import (
 )
 from oronix_doctor.probes.env_probes import parse_nix_substituters, probe_env_fonts_nix_sandbox
 from oronix_doctor.probes.gpu_probes import (
+    _inspect_panvk_binary,
     _probe_egl_via_ctypes,
     _probe_vulkan_via_ctypes,
     probe_device_nodes,
@@ -372,9 +373,12 @@ class TestGpuProbes(unittest.TestCase):
             os.makedirs(os.path.join(dev_root, "dma_heap"), exist_ok=True)
             open(os.path.join(dev_root, "mali0"), "wb").close()
             open(os.path.join(dev_root, "dma_heap", "system"), "wb").close()
+            open(os.path.join(dev_root, "dma_heap", "system-uncached"), "wb").close()
             res_ok = probe_device_nodes(dev_root=dev_root)
             self.assertEqual(res_ok.status, STATUS_PASS)
             self.assertIn("/dev/mali0", res_ok.metrics["readable_gpu"])
+            self.assertTrue(res_ok.metrics["mali_kbase_ready"])
+            self.assertTrue(res_ok.metrics["dma_heap_uncached"])
 
     def test_icd_zink_shim_panvk_dri3_and_bad_shim(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -473,6 +477,178 @@ class TestGpuProbes(unittest.TestCase):
                 res_store = probe_icd_zink_shim(runtime_dir=rt_dir, icd_dir=icd_dir)
             self.assertEqual(res_store.status, STATUS_WARN)
             self.assertEqual(res_store.remediation_id, "panvk_dri3_mismatch")
+
+    def _build_minimal_elf64_with_rodata(self, rodata: bytes, extra_text: bytes = b"") -> bytes:
+        """Build a minimal 64-bit little-endian ELF containing .text, .rodata, and .shstrtab."""
+        shstrtab = b"\x00.text\x00.rodata\x00.shstrtab\x00"
+        text_off = 64
+        rodata_off = text_off + len(extra_text)
+        shstr_off = rodata_off + len(rodata)
+        shoff = (shstr_off + len(shstrtab) + 7) & ~7
+        pad = b"\x00" * (shoff - (shstr_off + len(shstrtab)))
+
+        # ELF64 header (64 bytes): e_shoff at 40, e_shentsize=64, e_shnum=4, e_shstrndx=3
+        ehdr = bytearray(64)
+        ehdr[0:16] = b"\x7fELF\x02\x01\x01" + b"\x00" * 9
+        struct.pack_into("<HHIQQQIHHHHHH", ehdr, 16, 3, 183, 1, 0, 0, shoff, 0, 64, 0, 0, 64, 4, 3)
+
+        def _shdr(name_off: int, sh_type: int, off: int, sz: int) -> bytes:
+            return struct.pack("<IIQQQQIIQQ", name_off, sh_type, 0, 0, off, sz, 0, 0, 1, 0)
+
+        shdrs = (
+            _shdr(0, 0, 0, 0)  # SHT_NULL
+            + _shdr(1, 1, text_off, len(extra_text))  # .text
+            + _shdr(7, 1, rodata_off, len(rodata))  # .rodata
+            + _shdr(15, 3, shstr_off, len(shstrtab))  # .shstrtab
+        )
+        return bytes(ehdr) + extra_text + rodata + shstrtab + pad + shdrs
+
+    def test_icd_zink_shim_panvk_sync_file_fd_leak_detection_and_no_false_positives(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            rt_dir = os.path.join(td, "rt")
+            icd_dir = os.path.join(td, "icd.d")
+            os.makedirs(rt_dir)
+            os.makedirs(icd_dir)
+            open(os.path.join(rt_dir, "wl-dmabuf"), "wb").close()
+
+            def _write_panvk(sub: str, rodata: bytes, extra_text: bytes = b"") -> str:
+                lib_dir = os.path.join(td, sub, "lib")
+                os.makedirs(lib_dir, exist_ok=True)
+                so_path = os.path.join(lib_dir, "libvulkan_panfrost.so")
+                with open(so_path, "wb") as fh:
+                    fh.write(self._build_minimal_elf64_with_rodata(rodata, extra_text=extra_text))
+                icd_path = os.path.join(td, sub, "panfrost_icd.aarch64.json")
+                with open(icd_path, "w", encoding="utf-8") as fh:
+                    json.dump({"ICD": {"library_path": so_path}}, fh)
+                return icd_path
+
+            # 1. Real-shaped unpatched panvk-kbase-v26.3.1 on kernel 6.18 + DRI3 -> WARN panvk_sync_file_fd_leak.
+            v26_rodata = (
+                b"\x00Mesa 26.3.0-devel (git-795ca7ff3e, p0175, 2026-10-31)\x00"
+                b"PANVK_KBASE_DRI3\x00Invalid sync_file fd: %d\x00dup() failed: %m\x00"
+            )
+            icd_v26 = _write_panvk(
+                "abcd-panvk-oronix-universal-panvk-kbase-v26.3.1",
+                v26_rodata,
+                # Decoy PR #66 string placed in .text (outside .rodata) must NOT suppress detection.
+                extra_text=b"\x00sync_file duplication failed: %m\x00",
+            )
+            with mock.patch.dict(os.environ, {"VK_DRIVER_FILES": icd_v26, "PANVK_KBASE_DRI3": "1"}, clear=False):
+                res_v26 = probe_icd_zink_shim(
+                    runtime_dir=rt_dir,
+                    icd_dir=icd_dir,
+                    kernel_release="6.18.21-android17",
+                    nofile_limit=(32768, 32768),
+                )
+            self.assertEqual(res_v26.status, STATUS_WARN, res_v26.detail)
+            self.assertEqual(res_v26.remediation_id, "panvk_sync_file_fd_leak")
+            self.assertEqual(res_v26.metrics["panvk_sync_file_status"], "affected_unpatched")
+            self.assertEqual(res_v26.metrics["panvk_store_tag"], "panvk-kbase-v26.3.1")
+            self.assertIn("795ca7ff3e", res_v26.metrics["panvk_driver_info"])
+            self.assertEqual(res_v26.metrics["rlimit_nofile_soft"], 32768)
+            self.assertTrue(res_v26.remediation_en and res_v26.remediation_zh)
+
+            # 2. Same unpatched v26.3.1 on Linux < 6.0 (no DMA_BUF_IOCTL_EXPORT_SYNC_FILE) -> PASS (no false warn).
+            with mock.patch.dict(os.environ, {"VK_DRIVER_FILES": icd_v26, "PANVK_KBASE_DRI3": "1"}, clear=False):
+                res_k5 = probe_icd_zink_shim(
+                    runtime_dir=rt_dir,
+                    icd_dir=icd_dir,
+                    kernel_release="5.15.148-android13",
+                    nofile_limit=(32768, 32768),
+                )
+            self.assertEqual(res_k5.status, STATUS_PASS, res_k5.detail)
+            self.assertFalse(res_k5.metrics["kernel_dma_buf_sync_file"])
+
+            # 3. Same unpatched v26.3.1 in wl_shm mode (no wl-dmabuf, no DRI3) -> PASS (no false warn).
+            rt_shm = os.path.join(td, "rt-shm")
+            os.makedirs(rt_shm)
+            with mock.patch.dict(os.environ, {"VK_DRIVER_FILES": icd_v26}, clear=False):
+                os.environ.pop("PANVK_KBASE_DRI3", None)
+                res_shm = probe_icd_zink_shim(
+                    runtime_dir=rt_shm,
+                    icd_dir=icd_dir,
+                    kernel_release="6.18.21-android17",
+                    nofile_limit=(32768, 32768),
+                )
+            self.assertEqual(res_shm.status, STATUS_PASS, res_shm.detail)
+
+            # 4. Upstream v27.0.0 without PR #66 -> WARN panvk_sync_file_fd_leak.
+            v27_unpatched = (
+                b"\x00Mesa 27.0.0-devel (git-fd636af89c)\x00"
+                b"PANVK_KBASE_DRI3\x00Invalid sync_file fd: %d\x00dup() failed: %m\x00"
+            )
+            icd_v27_bad = _write_panvk("ef01-panvk-oronix-universal-panvk-kbase-v27.0.0", v27_unpatched)
+            with mock.patch.dict(os.environ, {"VK_DRIVER_FILES": icd_v27_bad, "PANVK_KBASE_DRI3": "1"}, clear=False):
+                res_v27_bad = probe_icd_zink_shim(
+                    runtime_dir=rt_dir,
+                    icd_dir=icd_dir,
+                    kernel_release="6.18.21-android17",
+                    nofile_limit=(32768, 32768),
+                )
+            self.assertEqual(res_v27_bad.status, STATUS_WARN, res_v27_bad.detail)
+            self.assertEqual(res_v27_bad.remediation_id, "panvk_sync_file_fd_leak")
+
+            # 5. Patched v27.0.0 + PR #66 (even with same git-fd636af89c!) -> PASS, sync_file_status='patched'.
+            v27_patched = (
+                b"\x00Mesa 27.0.0-devel (git-fd636af89c)\x00"
+                b"PANVK_KBASE_DRI3\x00Invalid sync_file fd: %d\x00sync_file duplication failed: %m\x00"
+            )
+            icd_v27_ok = _write_panvk("ef02-panvk-oronix-universal-panvk-kbase-v27.0.0-oronix.1", v27_patched)
+            with mock.patch.dict(os.environ, {"VK_DRIVER_FILES": icd_v27_ok, "PANVK_KBASE_DRI3": "1"}, clear=False):
+                res_v27_ok = probe_icd_zink_shim(
+                    runtime_dir=rt_dir,
+                    icd_dir=icd_dir,
+                    kernel_release="6.18.21-android17",
+                    nofile_limit=(32768, 32768),
+                )
+            self.assertEqual(res_v27_ok.status, STATUS_PASS, res_v27_ok.detail)
+            self.assertEqual(res_v27_ok.metrics["panvk_sync_file_status"], "patched")
+
+            # 6. Future upstream v27.0.1 with alternative fix (no PR #66 string, new git sha) -> PASS (no false positive).
+            v27_1_alt = (
+                b"\x00Mesa 27.0.1-devel (git-a1b2c3d4e5)\x00"
+                b"PANVK_KBASE_DRI3\x00Invalid sync_file fd: %d\x00dup() failed: %m\x00"
+            )
+            icd_v27_1 = _write_panvk("ef03-panvk-oronix-universal-panvk-kbase-v27.0.1", v27_1_alt)
+            with mock.patch.dict(os.environ, {"VK_DRIVER_FILES": icd_v27_1, "PANVK_KBASE_DRI3": "1"}, clear=False):
+                res_v27_1 = probe_icd_zink_shim(
+                    runtime_dir=rt_dir,
+                    icd_dir=icd_dir,
+                    kernel_release="6.18.21-android17",
+                    nofile_limit=(32768, 32768),
+                )
+            self.assertEqual(res_v27_1.status, STATUS_PASS, res_v27_1.detail)
+            self.assertEqual(res_v27_1.metrics["panvk_sync_file_status"], "unknown")
+
+            # 7. _inspect_panvk_binary directly reads ELF .rodata cleanly.
+            bin_meta = _inspect_panvk_binary(os.path.join(td, "ef02-panvk-oronix-universal-panvk-kbase-v27.0.0-oronix.1", "lib", "libvulkan_panfrost.so"))
+            self.assertTrue(bin_meta["scanned"])
+            self.assertTrue(bin_meta["is_kbase"])
+            self.assertTrue(bin_meta["has_pr66_marker"])
+            self.assertEqual(bin_meta["git_sha"], "fd636af89c")
+
+    def test_vulkan_egl_surfaces_driver_info_from_vulkaninfo(self) -> None:
+        sample_out = (
+            "Devices:\n"
+            "========\n"
+            "GPU0:\n"
+            "\tapiVersion         = 1.4.363\n"
+            "\tdriverVersion      = 26.3.0\n"
+            "\tdeviceType         = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU\n"
+            "\tdeviceName         = Mali-G925-Immortalis MC16 (Panfrost)\n"
+            "\tdriverName         = panvk\n"
+            "\tdriverInfo         = Mesa 26.3.0-devel (git-795ca7ff3e, p0175, 2026-10-31)\n"
+        )
+        fake_proc = mock.Mock(returncode=0, stdout=sample_out, stderr="")
+        with mock.patch("shutil.which", side_effect=lambda name: "/usr/bin/vulkaninfo" if name == "vulkaninfo" else None), \
+             mock.patch("subprocess.run", return_value=fake_proc), \
+             mock.patch("oronix_doctor.probes.gpu_probes._probe_egl_via_ctypes", return_value={"source": "ctypes", "ok": False, "error": "headless", "loader_missing": False}):
+            res = probe_vulkan_egl()
+        self.assertEqual(res.status, STATUS_PASS, res.detail)
+        self.assertEqual(res.metrics["vk_driver_name"], "panvk")
+        self.assertEqual(res.metrics["vk_driver_info"], "Mesa 26.3.0-devel (git-795ca7ff3e, p0175, 2026-10-31)")
+        self.assertEqual(res.metrics["vk_driver_version"], "26.3.0")
+        self.assertIn("git-795ca7ff3e", res.detail)
 
     def test_vulkan_egl_ctypes_env_override_and_loader_missing_info(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -1072,6 +1248,7 @@ class TestEngineIsolationSecurityAndLab(unittest.TestCase):
                 txt_raw = fh.read()
             self.assertLessEqual(len(txt_raw), 8192)
             self.assertIn(rep.code.encode("utf-8"), txt_raw)
+            self.assertIn(b"NOFILE:", txt_raw)
 
             with open(written["json_path"], "rb") as fh:
                 json_raw = fh.read()
