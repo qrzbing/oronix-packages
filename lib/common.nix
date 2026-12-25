@@ -380,9 +380,19 @@ let
       extraNixLdLibs ? [ ],
     }:
     let
+      # Runtime shared libraries required by host-managed prebuilt Linux Vulkan ICDs
+      # (Turnip/PanVK) when patched to RUNPATH /run/nix-ld/lib:/run/opengl-driver/lib.
+      gpuIcdLibs = with pkgs; [
+        libdrm
+        wayland
+        libxcb
+        libx11
+        libxshmfence
+        spirv-tools
+      ];
       nix-ld-libraries = mkNixLdLibraries {
         inherit pkgs;
-        extraLibs = extraNixLdLibs;
+        extraLibs = gpuIcdLibs ++ extraNixLdLibs;
       };
       alsa-pulse-plugin = mkAlsaPulsePlugin pkgs;
     in
@@ -400,6 +410,7 @@ let
       glibc.bin
       glibcLocales
       tzdata.out
+      patchelf
       xdg-utils
       gsettings-desktop-schemas
       hicolor-icon-theme

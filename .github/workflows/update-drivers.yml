@@ -17,6 +17,9 @@ permissions:
 jobs:
   update-drivers:
     runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+      pushed_sha: ${{ steps.push.outputs.pushed_sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -56,6 +59,7 @@ jobs:
           nix flake show --all-systems
 
       - name: Commit and push updated catalog
+        id: push
         if: steps.diff.outputs.changed == 'true'
         run: |
           latest_tag="$(python3 -c 'import json; d=json.load(open("drivers/drivers.json")); print(d["releases"][0]["tag"] if d.get("releases") else "unknown")')"
@@ -64,6 +68,7 @@ jobs:
           git add drivers/drivers.json store/index.json
           git commit -m "chore(drivers): update GPU driver catalog (${latest_tag})"
           git push
+          echo "pushed_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Check PanVK hotfix overlay state
         id: panvk_hotfix
@@ -382,3 +387,11 @@ jobs:
                   check=True,
               )
           PY
+
+  sync-cachix:
+    needs: update-drivers
+    if: needs.update-drivers.outputs.changed == 'true' && needs.update-drivers.outputs.pushed_sha != ''
+    uses: ./.github/workflows/ci-cachix.yml
+    with:
+      checkout_ref: ${{ needs.update-drivers.outputs.pushed_sha }}
+    secrets: inherit
