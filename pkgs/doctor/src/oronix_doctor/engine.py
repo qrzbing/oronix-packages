@@ -761,7 +761,9 @@ def run_lab_test(lab_id: str, timeout_sec: float | None = None) -> dict[str, Any
             )
         except subprocess.TimeoutExpired as exc:
             # vkcube runs continuously until closed; surviving the full window confirms live rendering.
-            out = (exc.stdout or b"").decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+            stdout = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+            stderr = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+            out = "\n".join(part for part in (stdout, stderr) if part)
             return _lab_result(
                 lab_id,
                 ok=True,

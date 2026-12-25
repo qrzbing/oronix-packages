@@ -1313,22 +1313,51 @@ class TestEngineIsolationSecurityAndLab(unittest.TestCase):
                 self.assertIn("exec format error", res["output"])
 
     def test_lab_vkcube_command_selection_and_copy(self) -> None:
-        # Unified vulkan-tools provides `vkcube` only; must pass `--wsi wayland`.
+        # Unified vulkan-tools provides `vkcube` only; must pass `--wsi wayland` and keep stdout+stderr on timeout.
         with mock.patch(
             "shutil.which",
             side_effect=lambda name: "/nix/store/vt/bin/vkcube" if name == "vkcube" else None,
         ), mock.patch(
             "subprocess.run",
-            side_effect=subprocess.TimeoutExpired(cmd=["vkcube"], timeout=1.0, output="Selected GPU 0"),
+            side_effect=subprocess.TimeoutExpired(
+                cmd=["vkcube"],
+                timeout=1.0,
+                output=b"Selected GPU 0: Mali-G710",
+                stderr=b"WARNING: panvk is not conformant",
+            ),
         ) as mock_run:
             res = run_lab_test("vkcube", timeout_sec=1.0)
             self.assertTrue(res["ok"])
             self.assertEqual(res["status"], STATUS_PASS)
+            self.assertIsNone(res["exit_code"])
+            self.assertIn("Selected GPU 0: Mali-G710", res["output"])
+            self.assertIn("WARNING: panvk is not conformant", res["output"])
             mock_run.assert_called_once()
             self.assertEqual(
                 mock_run.call_args.args[0],
                 ["/nix/store/vt/bin/vkcube", "--wsi", "wayland"],
             )
+
+        # Non-zero exit (e.g. missing WAYLAND_DISPLAY) returns structured FAIL with stderr preserved.
+        with mock.patch(
+            "shutil.which",
+            side_effect=lambda name: "/nix/store/vt/bin/vkcube" if name == "vkcube" else None,
+        ), mock.patch(
+            "subprocess.run",
+            return_value=subprocess.CompletedProcess(
+                args=["/nix/store/vt/bin/vkcube", "--wsi", "wayland"],
+                returncode=1,
+                stdout="",
+                stderr="Cannot find Wayland display (WAYLAND_DISPLAY unset)",
+            ),
+        ):
+            res = run_lab_test("vkcube", timeout_sec=1.0)
+            self.assertFalse(res["ok"])
+            self.assertEqual(res["status"], STATUS_FAIL)
+            self.assertEqual(res["exit_code"], 1)
+            self.assertIn("WAYLAND_DISPLAY unset", res["output"])
+            self.assertIn("1", res["summary_en"])
+            self.assertIn("1", res["summary_zh"])
 
         # Legacy `vkcube-wayland` binary must be launched directly without `--wsi wayland`.
         with mock.patch(
