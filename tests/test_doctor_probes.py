@@ -14,7 +14,12 @@ import sys
 import tempfile
 import threading
 import unittest
+from pathlib import Path
 from unittest import mock
+
+_DOCTOR_SRC = Path(__file__).resolve().parent.parent / "pkgs" / "doctor" / "src"
+if str(_DOCTOR_SRC) not in sys.path:
+    sys.path.insert(0, str(_DOCTOR_SRC))
 
 from oronix_doctor import DOCTOR_VERSION, SCHEMA_VERSION
 from oronix_doctor.engine import (
