@@ -72,11 +72,20 @@ class TestLiveStoreAndTemplatesCatalogs(unittest.TestCase):
         templates = json.loads((REPO_ROOT / "templates" / "index.json").read_text(encoding="utf-8"))
         self.assertEqual(templates["schemaVersion"], 1)
         presets = templates["presets"]
-        self.assertEqual(len(presets), 8)
+        self.assertGreaterEqual(len(presets), 9)
         self.assertEqual(presets[0]["id"], "starter-desktop")
+        self.assertEqual(presets[0]["baseProfile"], "desktop")
         self.assertEqual(presets[0]["flakeAttr"], "preset-starter")
         self.assertEqual(presets[0]["sizeTier"], "light")
+        by_id = {p["id"]: p for p in presets}
+        self.assertIn("cli-workspace", by_id)
+        cli_preset = by_id["cli-workspace"]
+        self.assertEqual(cli_preset["baseProfile"], "cli")
+        self.assertEqual(cli_preset["sizeTier"], "light")
+        self.assertEqual(cli_preset["flakeAttr"], "preset-cli")
+        self.assertEqual(cli_preset["suggestedName"], "CLI")
         for preset in presets:
+            self.assertIn(preset.get("baseProfile"), ccf.VALID_BASE_PROFILES)
             self.assertIn(preset.get("sizeTier"), ccf.VALID_SIZE_TIERS)
             for app in preset.get("customApps", []):
                 self.assertNotIn("\n", app["exec"])
@@ -110,6 +119,17 @@ class TestLiveStoreAndTemplatesCatalogs(unittest.TestCase):
             data["packages.aarch64-linux.preset-starter"]["pname"],
             "oronix-preset-starter",
         )
+        self.assertIn("packages.aarch64-linux.preset-cli", data)
+        self.assertIn("packages.x86_64-linux.preset-cli", data)
+        self.assertEqual(
+            data["packages.aarch64-linux.preset-cli"]["pname"],
+            "oronix-preset-cli",
+        )
+        self.assertEqual(
+            data["packages.aarch64-linux.preset-cli"]["meta"]["platforms"],
+            ["aarch64-linux", "x86_64-linux"],
+        )
+        self.assertFalse(any(".bases." in k for k in data))
 
     def test_live_featured_schema_and_recommended_rules(self) -> None:
         path = REPO_ROOT / "store" / "featured.json"

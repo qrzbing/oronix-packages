@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-validate drivers/drivers.json, templates/index.json, store/index.json, and store/featured.json against `nix flake show --all-systems --json`."""
+"""Cross-validate drivers/drivers.json, templates/index.json, compat/app-recipes.json, store/index.json, store/featured.json, and legacyPackages.bases against Nix flake evaluation."""
 
 from __future__ import annotations
 
@@ -14,10 +14,52 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 VALID_SIZE_TIERS = {"light", "medium", "large"}
+VALID_BASE_PROFILES = {"desktop", "cli"}
 VALID_SYSTEMS = {"aarch64-linux", "x86_64-linux"}
 VALID_SOURCE_IDS = {"nixos-unstable", "oronix-packages", "qrzbing-nur-packages"}
 EXPECTED_FEATURED_CATEGORIES = ["recommended", "office", "dev", "creative", "tools", "oronix"]
+VALID_RECIPE_KEYS = frozenset({"firefox", "electron", "vscode", "zed", "x11", "wine"})
+APP_ENV_DENYLIST = frozenset({
+    "LD_PRELOAD",
+    "LD_LIBRARY_PATH",
+    "LD_AUDIT",
+    "LD_DEBUG",
+    "PATH",
+    "IFS",
+    "SHELL",
+    "ENV",
+    "BASH_ENV",
+    "PROMPT_COMMAND",
+    "ZDOTDIR",
+    "HOME",
+    "USER",
+    "NIX_CONF_DIR",
+    "NIX_CONFIG",
+    "NIX_USER_CONF_FILES",
+    "ELECTRON_RUN_AS_NODE",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "VK_DRIVER_FILES",
+    "VK_ICD_FILENAMES",
+})
+EXPECTED_BASE_PROFILES: dict[str, dict[str, str]] = {
+    "desktop": {
+        "runtime": "oronix-runtime-desktop",
+        "config": "oronix-config-desktop",
+        "fonts-conf": "oronix-fonts.conf",
+        "opengl-driver": "oronix-opengl-driver",
+    },
+    "cli": {
+        "runtime": "oronix-runtime-cli",
+        "config": "oronix-config-cli",
+    },
+}
 MAX_STORE_INDEX_BYTES = 15 * 1024
 
 
@@ -25,6 +67,291 @@ def is_valid_attr(attr: str) -> bool:
     if not attr or len(attr) > 256:
         return False
     return not any(ord(c) <= 0x20 or ord(c) == 0x7F or c in "#^" for c in attr)
+
+
+def is_valid_compat_token(token: Any) -> bool:
+    if not isinstance(token, str) or not token:
+        return False
+    if token != token.strip() or token != token.lower():
+        return False
+    return not any(ord(c) <= 0x20 or ord(c) == 0x7F for c in token)
+
+
+def is_denied_app_env_key(key: str) -> bool:
+    return key in APP_ENV_DENYLIST or key.startswith("ORONIX_")
+
+
+def validate_app_recipes(compat_path: Path) -> tuple[list[str], int]:
+    """Validate compat/app-recipes.json schema, tokens, and appEnvDefaults security denylist."""
+    if not compat_path.is_file():
+        return [f"Missing {compat_path}"], 0
+
+    try:
+        data: Any = json.loads(compat_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"compat/app-recipes.json invalid JSON: {exc}"], 0
+
+    if not isinstance(data, dict):
+        return ["compat/app-recipes.json root must be a JSON object"], 0
+
+    errors: list[str] = []
+    allowed_top = {"schemaVersion", "recipes", "paseoApps", "appEnvDefaults"}
+    extra_top = sorted(set(data.keys()) - allowed_top)
+    if extra_top:
+        errors.append(f"compat/app-recipes.json has unknown top-level keys: {extra_top!r}")
+
+    schema_ver = data.get("schemaVersion")
+    if isinstance(schema_ver, bool) or schema_ver != 1:
+        errors.append(f"compat/app-recipes.json unexpected schemaVersion: {schema_ver!r}")
+
+    total_entries = 0
+    recipes = data.get("recipes")
+    if not isinstance(recipes, dict):
+        errors.append("compat/app-recipes.json recipes must be an object")
+    else:
+        actual_keys = set(recipes.keys())
+        missing_keys = sorted(VALID_RECIPE_KEYS - actual_keys)
+        unknown_keys = sorted(actual_keys - VALID_RECIPE_KEYS)
+        if missing_keys:
+            errors.append(f"compat/app-recipes.json recipes missing keys: {missing_keys!r}")
+        if unknown_keys:
+            errors.append(f"compat/app-recipes.json recipes has unknown keys: {unknown_keys!r}")
+
+        for rk, entries in recipes.items():
+            if rk not in VALID_RECIPE_KEYS:
+                continue
+            if not isinstance(entries, list) or not entries:
+                errors.append(f"compat/app-recipes.json recipes.{rk} must be a non-empty list")
+                continue
+            seen: set[str] = set()
+            for idx, item in enumerate(entries):
+                if not is_valid_compat_token(item):
+                    errors.append(
+                        f"compat/app-recipes.json recipes.{rk}[{idx}] must be a non-empty lowercase token without whitespace, got {item!r}"
+                    )
+                    continue
+                if item in seen:
+                    errors.append(f"compat/app-recipes.json recipes.{rk} has duplicate entry {item!r}")
+                    continue
+                seen.add(item)
+                total_entries += 1
+
+    paseo_apps = data.get("paseoApps")
+    if not isinstance(paseo_apps, list) or not paseo_apps:
+        errors.append("compat/app-recipes.json paseoApps must be a non-empty list")
+    else:
+        seen_paseo: set[str] = set()
+        for idx, item in enumerate(paseo_apps):
+            if not is_valid_compat_token(item):
+                errors.append(
+                    f"compat/app-recipes.json paseoApps[{idx}] must be a non-empty lowercase token without whitespace, got {item!r}"
+                )
+                continue
+            if item in seen_paseo:
+                errors.append(f"compat/app-recipes.json paseoApps has duplicate entry {item!r}")
+                continue
+            seen_paseo.add(item)
+
+    env_defaults = data.get("appEnvDefaults")
+    if not isinstance(env_defaults, dict):
+        errors.append("compat/app-recipes.json appEnvDefaults must be an object")
+    else:
+        for app_id, env_map in env_defaults.items():
+            if not is_valid_compat_token(app_id):
+                errors.append(
+                    f"compat/app-recipes.json appEnvDefaults key {app_id!r} must be a non-empty lowercase token without whitespace"
+                )
+            if not isinstance(env_map, dict):
+                errors.append(f"compat/app-recipes.json appEnvDefaults[{app_id!r}] must be an object")
+                continue
+            for env_k, env_v in env_map.items():
+                if not isinstance(env_k, str) or not ENV_KEY_RE.match(env_k):
+                    errors.append(
+                        f"compat/app-recipes.json appEnvDefaults[{app_id!r}] has invalid env key {env_k!r}"
+                    )
+                    continue
+                if is_denied_app_env_key(env_k):
+                    errors.append(
+                        f"compat/app-recipes.json appEnvDefaults[{app_id!r}] sets denied env key {env_k!r}"
+                    )
+                if not isinstance(env_v, str) or any(ch in env_v for ch in ("\x00", "\r", "\n")):
+                    errors.append(
+                        f"compat/app-recipes.json appEnvDefaults[{app_id!r}][{env_k!r}] must be a single-line string without NUL"
+                    )
+
+    return errors, total_entries
+
+
+def eval_flake_bases(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
+    """Evaluate legacyPackages.<system>.bases.{desktop,cli} derivation names via Nix."""
+    resolved = repo_root.resolve()
+    flake_uri = f"path:{resolved}"
+    systems_nix = " ".join(f'"{s}"' for s in sorted(VALID_SYSTEMS))
+    expr = f"""
+let
+  flake = builtins.getFlake {json.dumps(flake_uri)};
+  systems = [ {systems_nix} ];
+  evalProfile = prof:
+    if builtins.isAttrs prof then
+      builtins.listToAttrs (map (k: {{
+        name = k;
+        value = prof.${{k}}.name or null;
+      }}) (builtins.attrNames prof))
+    else
+      null;
+  evalSystem = sys:
+    let
+      bases = (flake.legacyPackages.${{sys}} or {{ }}).bases or null;
+    in
+    if builtins.isAttrs bases then
+      builtins.listToAttrs (map (p: {{
+        name = p;
+        value = evalProfile bases.${{p}};
+      }}) (builtins.attrNames bases))
+    else
+      null;
+in
+builtins.listToAttrs (map (s: {{ name = s; value = evalSystem s; }}) systems)
+"""
+    proc = subprocess.run(
+        ["nix", "eval", "--impure", "--json", "--expr", expr],
+        cwd=resolved,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"nix eval bases failed:\n{proc.stderr.strip()}")
+    return json.loads(proc.stdout)
+
+
+def validate_bases_metadata(bases_by_sys: Any) -> tuple[list[str], int]:
+    """Validate exported legacyPackages.<system>.bases.{desktop,cli} structure and derivation names."""
+    errors: list[str] = []
+    if not isinstance(bases_by_sys, dict):
+        return ["legacyPackages bases evaluation result must be an object"], 0
+
+    verified = 0
+    for sys_name in sorted(VALID_SYSTEMS):
+        sys_bases = bases_by_sys.get(sys_name)
+        if not isinstance(sys_bases, dict):
+            errors.append(f"legacyPackages.{sys_name}.bases is missing or not an attrset")
+            continue
+
+        for prof_name, expected_drvs in EXPECTED_BASE_PROFILES.items():
+            prof = sys_bases.get(prof_name)
+            if not isinstance(prof, dict):
+                errors.append(f"legacyPackages.{sys_name}.bases.{prof_name} is missing or not an attrset")
+                continue
+            actual_keys = set(prof.keys())
+            expected_keys = set(expected_drvs.keys())
+            missing_attrs = sorted(expected_keys - actual_keys)
+            extra_attrs = sorted(actual_keys - expected_keys)
+            if missing_attrs:
+                errors.append(
+                    f"legacyPackages.{sys_name}.bases.{prof_name} missing outputs: {missing_attrs!r}"
+                )
+            if extra_attrs:
+                errors.append(
+                    f"legacyPackages.{sys_name}.bases.{prof_name} has unexpected outputs: {extra_attrs!r}"
+                )
+            for attr_name, expected_drv_name in expected_drvs.items():
+                if attr_name not in prof:
+                    continue
+                actual_drv_name = prof.get(attr_name)
+                if actual_drv_name != expected_drv_name:
+                    errors.append(
+                        f"legacyPackages.{sys_name}.bases.{prof_name}.{attr_name}.name "
+                        f"({actual_drv_name!r}) != expected {expected_drv_name!r}"
+                    )
+            verified += 1
+
+    return errors, verified
+
+
+def validate_templates(
+    templates: Any,
+    arm64_pkgs: set[str],
+    x64_pkgs: set[str],
+) -> tuple[list[str], int]:
+    """Validate templates/index.json schema, baseProfile, bilingual fields, and flake cross-references."""
+    errors: list[str] = []
+    if not isinstance(templates, dict):
+        return ["templates/index.json root must be a JSON object"], 0
+
+    schema_ver = templates.get("schemaVersion")
+    if isinstance(schema_ver, bool) or schema_ver != 1:
+        errors.append(f"templates/index.json unexpected schemaVersion: {schema_ver!r}")
+
+    presets = templates.get("presets", [])
+    if not isinstance(presets, list) or len(presets) < 9:
+        errors.append(
+            f"Expected at least 9 official presets in templates/index.json, found {len(presets) if isinstance(presets, list) else type(presets).__name__}"
+        )
+        if not isinstance(presets, list):
+            return errors, 0
+    elif presets[0].get("id") != "starter-desktop":
+        errors.append(
+            f"Expected starter-desktop as presets[0] in templates/index.json, found {presets[0].get('id')!r}"
+        )
+
+    seen_ids: set[str] = set()
+    for preset in presets:
+        if not isinstance(preset, dict):
+            errors.append("templates/index.json preset entry must be an object")
+            continue
+        pid = preset.get("id", "")
+        if not pid or pid in seen_ids:
+            errors.append(f"Duplicate or empty preset id: {pid!r}")
+        seen_ids.add(pid)
+
+        base_profile = preset.get("baseProfile")
+        if base_profile not in VALID_BASE_PROFILES:
+            errors.append(f"Preset {pid!r} has invalid or missing baseProfile: {base_profile!r}")
+
+        size_tier = preset.get("sizeTier")
+        if size_tier not in VALID_SIZE_TIERS:
+            errors.append(f"Preset {pid!r} has invalid or missing sizeTier: {size_tier!r}")
+
+        for field in ("name", "description"):
+            loc = preset.get(field, {})
+            for lang in ("en", "zh-CN"):
+                if not isinstance(loc, dict) or not str(loc.get(lang, "")).strip():
+                    errors.append(f"Preset {pid!r} missing {field}.{lang}")
+
+        systems = preset.get("systems", [])
+        if not isinstance(systems, list) or not systems or any(s not in VALID_SYSTEMS for s in systems):
+            errors.append(f"Preset {pid!r} has invalid or empty systems list: {systems!r}")
+            systems = []
+
+        flake_attr = preset.get("flakeAttr", "")
+        if flake_attr:
+            for sys_name in systems:
+                sys_pkgs = arm64_pkgs if sys_name == "aarch64-linux" else x64_pkgs
+                if flake_attr not in sys_pkgs:
+                    errors.append(
+                        f"Preset {pid!r} flakeAttr={flake_attr!r} missing from packages.{sys_name}"
+                    )
+
+        for pkg in preset.get("packages", []):
+            if pkg.get("sourceId") == "oronix-packages":
+                attr = pkg.get("attr", "")
+                pkg_systems = pkg.get("systems") or systems
+                for sys_name in pkg_systems:
+                    sys_pkgs = arm64_pkgs if sys_name == "aarch64-linux" else x64_pkgs
+                    if attr not in sys_pkgs:
+                        errors.append(
+                            f"Preset {pid!r} package attr={attr!r} missing from packages.{sys_name}"
+                        )
+
+        for app in preset.get("customApps", []):
+            exec_cmd = str(app.get("exec", ""))
+            if "\n" in exec_cmd or "sh -c" in exec_cmd:
+                errors.append(
+                    f"Preset {pid!r} customApp {app.get('key')!r} must use a thin CLI command, got: {exec_cmd!r}"
+                )
+
+    return errors, len(presets)
 
 
 def validate_store_index(
@@ -536,65 +863,9 @@ def main() -> int:
                     f"drivers.json familyRules[{ridx}] references unknown variant {var_name!r} in family {fam_id!r}"
                 )
 
-    # 2. Verify every preset in templates/index.json has valid bilingual fields, sizeTier, thin customApps, and exported flake attrs.
-    if templates.get("schemaVersion") != 1:
-        errors.append(f"templates/index.json unexpected schemaVersion: {templates.get('schemaVersion')!r}")
-
-    presets = templates.get("presets", [])
-    if len(presets) != 8:
-        errors.append(f"Expected 8 official presets in templates/index.json, found {len(presets)}")
-    elif presets[0].get("id") != "starter-desktop":
-        errors.append(
-            f"Expected starter-desktop as presets[0] in templates/index.json, found {presets[0].get('id')!r}"
-        )
-
-    seen_ids: set[str] = set()
-    for preset in presets:
-        pid = preset.get("id", "")
-        if not pid or pid in seen_ids:
-            errors.append(f"Duplicate or empty preset id: {pid!r}")
-        seen_ids.add(pid)
-
-        size_tier = preset.get("sizeTier")
-        if size_tier not in VALID_SIZE_TIERS:
-            errors.append(f"Preset {pid!r} has invalid or missing sizeTier: {size_tier!r}")
-
-        for field in ("name", "description"):
-            loc = preset.get(field, {})
-            for lang in ("en", "zh-CN"):
-                if not isinstance(loc, dict) or not str(loc.get(lang, "")).strip():
-                    errors.append(f"Preset {pid!r} missing {field}.{lang}")
-
-        systems = preset.get("systems", [])
-        if not systems:
-            errors.append(f"Preset {pid!r} has empty systems list")
-
-        flake_attr = preset.get("flakeAttr", "")
-        if flake_attr:
-            for sys_name in systems:
-                sys_pkgs = arm64_pkgs if sys_name == "aarch64-linux" else x64_pkgs
-                if flake_attr not in sys_pkgs:
-                    errors.append(
-                        f"Preset {pid!r} flakeAttr={flake_attr!r} missing from packages.{sys_name}"
-                    )
-
-        for pkg in preset.get("packages", []):
-            if pkg.get("sourceId") == "oronix-packages":
-                attr = pkg.get("attr", "")
-                pkg_systems = pkg.get("systems") or systems
-                for sys_name in pkg_systems:
-                    sys_pkgs = arm64_pkgs if sys_name == "aarch64-linux" else x64_pkgs
-                    if attr not in sys_pkgs:
-                        errors.append(
-                            f"Preset {pid!r} package attr={attr!r} missing from packages.{sys_name}"
-                        )
-
-        for app in preset.get("customApps", []):
-            exec_cmd = str(app.get("exec", ""))
-            if "\n" in exec_cmd or "sh -c" in exec_cmd:
-                errors.append(
-                    f"Preset {pid!r} customApp {app.get('key')!r} must use a thin CLI command, got: {exec_cmd!r}"
-                )
+    # 2. Verify every preset in templates/index.json has valid baseProfile, bilingual fields, sizeTier, thin customApps, and exported flake attrs.
+    tpl_errors, preset_count = validate_templates(templates, arm64_pkgs, x64_pkgs)
+    errors.extend(tpl_errors)
 
     # 3. Verify store/index.json matches exported flake packages and trimPackagesJson schema.
     idx_errors, idx_count = validate_store_index(REPO_ROOT / "store" / "index.json", arm64_pkgs, x64_pkgs)
@@ -610,6 +881,20 @@ def main() -> int:
     )
     errors.extend(hotfix_errors)
 
+    # 6. Verify compat/app-recipes.json schema, tokens, and appEnvDefaults security denylist.
+    compat_errors, compat_count = validate_app_recipes(REPO_ROOT / "compat" / "app-recipes.json")
+    errors.extend(compat_errors)
+
+    # 7. Verify legacyPackages.<system>.bases.{desktop,cli} exports and derivation names.
+    try:
+        bases_by_sys = eval_flake_bases(REPO_ROOT)
+    except RuntimeError as exc:
+        errors.append(str(exc))
+        bases_verified = 0
+    else:
+        bases_errors, bases_verified = validate_bases_metadata(bases_by_sys)
+        errors.extend(bases_errors)
+
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)
@@ -619,9 +904,10 @@ def main() -> int:
         f"Cross-validation OK: {len(drivers.get('latest', {}))} Turnip variants, "
         f"families=[{', '.join(family_summary)}], "
         f"panvk-hotfix={hotfix_state}, "
-        f"{len(presets)} official presets, "
+        f"{preset_count} official presets, "
         f"{len(arm64_pkgs)} aarch64-linux packages, {len(x64_pkgs)} x86_64-linux packages, "
-        f"{idx_count} store/index.json entries, {feat_count} store/featured.json items."
+        f"{idx_count} store/index.json entries, {feat_count} store/featured.json items, "
+        f"{compat_count} compat recipe entries, {bases_verified} base profiles verified."
     )
     return 0
 

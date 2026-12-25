@@ -72,6 +72,12 @@
 
       packages = forAllSystems mkPackages;
 
+      legacyPackages = forAllSystems (
+        system: pkgs: {
+          bases = import ./lib/bases.nix { inherit pkgs lib; };
+        }
+      );
+
       overlays.default =
         final: prev:
         let
@@ -290,6 +296,248 @@
 
               touch "$out"
             '';
+          bases-check =
+            let
+              desk = self.legacyPackages.${system}.bases.desktop;
+              cli = self.legacyPackages.${system}.bases.cli;
+              deskCfg = desk.config;
+              deskFonts = desk.fonts-conf;
+              cliCfg = cli.config;
+              cliRt = cli.runtime;
+              _assertNames =
+                assert desk.runtime.name == "oronix-runtime-desktop";
+                assert deskCfg.name == "oronix-config-desktop";
+                assert deskFonts.name == "oronix-fonts.conf";
+                assert desk.opengl-driver.name == "oronix-opengl-driver";
+                assert cliRt.name == "oronix-runtime-cli";
+                assert cliCfg.name == "oronix-config-cli";
+                assert !(cli ? fonts-conf);
+                assert !(cli ? opengl-driver);
+                true;
+            in
+            assert _assertNames;
+            pkgs.runCommand "oronix-bases-check"
+              {
+                exportReferencesGraph = [
+                  "cli-runtime-graph"
+                  cliRt
+                ];
+              }
+              ''
+                set -euo pipefail
+
+                # 1. File layout checks for bases.desktop.config and bases.cli.config
+                for f in \
+                  "${deskCfg}/profile.d/10-oronix-base.sh" \
+                  "${deskCfg}/profile.d/20-oronix-desktop.sh" \
+                  "${deskCfg}/profile.d/40-oronix-xdg-init.sh" \
+                  "${deskCfg}/profile.d/50-oronix-user-dropin.sh" \
+                  "${deskCfg}/templates/user-dirs.dirs" \
+                  "${deskCfg}/xdg/menus/applications.menu"; do
+                  test -f "$f"
+                done
+
+                for f in \
+                  "${cliCfg}/profile.d/10-oronix-base.sh" \
+                  "${cliCfg}/profile.d/40-oronix-xdg-init.sh" \
+                  "${cliCfg}/profile.d/50-oronix-user-dropin.sh" \
+                  "${cliCfg}/templates/user-dirs.dirs"; do
+                  test -f "$f"
+                done
+                test ! -e "${cliCfg}/profile.d/20-oronix-desktop.sh"
+                test ! -e "${cliCfg}/xdg/menus/applications.menu"
+                test ! -e "${cliCfg}/xdg"
+
+                # 2. POSIX sh syntax check on all generated profile.d scripts
+                for f in "${deskCfg}/profile.d/"*.sh "${cliCfg}/profile.d/"*.sh; do
+                  echo "Syntax checking $f"
+                  sh -n "$f"
+                done
+
+                # Ensure default instance-env path is /etc/oronix/instance-env.sh
+                grep -q '/etc/oronix/instance-env.sh' "${deskCfg}/profile.d/50-oronix-user-dropin.sh"
+                grep -q '/etc/oronix/instance-env.sh' "${cliCfg}/profile.d/50-oronix-user-dropin.sh"
+
+                # 3. XML parse check on fonts-conf and applications.menu
+                ${pkgs.python3}/bin/python3 -c 'import sys, xml.etree.ElementTree as ET; ET.parse(sys.argv[1]); ET.parse(sys.argv[2])' \
+                  "${deskFonts}" "${deskCfg}/xdg/menus/applications.menu"
+
+                # 4. Verify bases.cli.runtime closure does NOT reference xwayland or adwaita-icon-theme
+                test -x "${cliRt}/bin/bash"
+                test -r "${cliRt}/share/nix-ld/lib/ld.so"
+                test -r "${cliRt}/lib/locale/locale-archive"
+                test ! -e "${cliRt}/bin/Xwayland"
+                test ! -e "${cliRt}/bin/xwayland-satellite"
+                if grep -Ei 'xwayland|adwaita-icon-theme|hicolor-icon-theme|gsettings-desktop-schemas|oronix-alsa-pulse' cli-runtime-graph; then
+                  echo "ERROR: bases.cli.runtime closure unexpectedly references desktop package!" >&2
+                  exit 1
+                fi
+
+                # 5. Runtime tests for bases.desktop
+                desk_home="$TMPDIR/desk-home"
+                mkdir -p "$desk_home"
+                desk_out="$(
+                  env -i PATH="$PATH" HOME="$desk_home" ORONIX_CONFIG_DIR="${deskCfg}" ORONIX_RUNTIME_DIR="${cliRt}" \
+                    sh -eu -c '
+                      for f in "${deskCfg}/profile.d/"*.sh; do . "$f"; done
+                      printf "GS=%s|A11Y=%s|AT=%s|SDLJ=%s|SDLH=%s|APP=%s|ALSOFT=%s|JAVA=%s|XDGCFG=%s" \
+                        "''${GSETTINGS_BACKEND:-}" "''${GTK_A11Y:-}" "''${NO_AT_BRIDGE:-}" \
+                        "''${SDL_JOYSTICK_DISABLE_UDEV:-}" "''${SDL_HINT_HIDAPI_LIBUSB:-}" \
+                        "''${APPIMAGE_EXTRACT_AND_RUN:-}" "''${ALSOFT_DRIVERS-UNSET}" \
+                        "''${_JAVA_AWT_WM_NONREPARENTING-UNSET}" "''${XDG_CONFIG_DIRS:-}"
+                    '
+                )"
+                case "$desk_out" in
+                  "GS=keyfile|A11Y=none|AT=1|SDLJ=1|SDLH=0|APP=1|ALSOFT=UNSET|JAVA=UNSET|XDGCFG="*"${deskCfg}/xdg"*) ;;
+                  *)
+                    echo "ERROR: bases.desktop defaults mismatch: [$desk_out]" >&2
+                    exit 1
+                    ;;
+                esac
+
+                # Conditional PULSE_SERVER/DISPLAY defaults and preserving pre-set non-empty values
+                desk_preset_out="$(
+                  env -i PATH="$PATH" HOME="$desk_home" ORONIX_CONFIG_DIR="${deskCfg}" ORONIX_RUNTIME_DIR="${cliRt}" \
+                    PULSE_SERVER=unix:/tmp/pulse DISPLAY=:0 GSETTINGS_BACKEND=memory GTK_A11Y=atspi NO_AT_BRIDGE=0 \
+                    sh -eu -c '
+                      for f in "${deskCfg}/profile.d/"*.sh; do . "$f"; done
+                      printf "GS=%s|A11Y=%s|AT=%s|ALSOFT=%s|JAVA=%s" \
+                        "''${GSETTINGS_BACKEND:-}" "''${GTK_A11Y:-}" "''${NO_AT_BRIDGE:-}" \
+                        "''${ALSOFT_DRIVERS:-}" "''${_JAVA_AWT_WM_NONREPARENTING:-}"
+                    '
+                )"
+                expected_preset="GS=memory|A11Y=atspi|AT=0|ALSOFT=pulse,null|JAVA=1"
+                if [ "$desk_preset_out" != "$expected_preset" ]; then
+                  echo "ERROR: bases.desktop pre-set/conditional mismatch: got [$desk_preset_out], want [$expected_preset]" >&2
+                  exit 1
+                fi
+
+                # Idempotent user-dirs.dirs + directory creation for bases.desktop
+                test -f "$desk_home/.config/user-dirs.dirs"
+                for d in Desktop Documents Downloads Music Pictures Public Templates Videos; do
+                  test -d "$desk_home/$d"
+                done
+                printf '# desktop user edit\n' > "$desk_home/.config/user-dirs.dirs"
+                env -i PATH="$PATH" HOME="$desk_home" ORONIX_CONFIG_DIR="${deskCfg}" \
+                  sh -eu -c '. "${deskCfg}/profile.d/40-oronix-xdg-init.sh"'
+                grep -qx '# desktop user edit' "$desk_home/.config/user-dirs.dirs"
+
+                # Override precedence: desktop defaults < instance-env.sh < ~/.config/oronix/profile.sh
+                inst_env="$TMPDIR/instance-env.sh"
+                cat > "$inst_env" <<'INST'
+                export GSETTINGS_BACKEND=dconf
+                unset GTK_A11Y
+                export ORONIX_LAYER_SHARED=from-instance
+                export ORONIX_LAYER_INST=only-instance
+                INST
+                mkdir -p "$desk_home/.config/oronix"
+                cat > "$desk_home/.config/oronix/profile.sh" <<'USR'
+                export ORONIX_LAYER_SHARED=from-user
+                export ORONIX_LAYER_USER=only-user
+                USR
+                desk_override_out="$(
+                  env -i PATH="$PATH" HOME="$desk_home" ORONIX_CONFIG_DIR="${deskCfg}" \
+                    ORONIX_RUNTIME_DIR="${cliRt}" ORONIX_INSTANCE_ENV_FILE="$inst_env" \
+                    sh -eu -c '
+                      for f in "${deskCfg}/profile.d/"*.sh; do . "$f"; done
+                      printf "GS=%s|A11Y=%s|AT=%s|SHARED=%s|INST=%s|USER=%s" \
+                        "''${GSETTINGS_BACKEND:-}" "''${GTK_A11Y-UNSET}" "''${NO_AT_BRIDGE:-}" \
+                        "''${ORONIX_LAYER_SHARED:-}" "''${ORONIX_LAYER_INST:-}" "''${ORONIX_LAYER_USER:-}"
+                    '
+                )"
+                expected_override="GS=dconf|A11Y=UNSET|AT=1|SHARED=from-user|INST=only-instance|USER=only-user"
+                if [ "$desk_override_out" != "$expected_override" ]; then
+                  echo "ERROR: bases.desktop override mismatch: got [$desk_override_out], want [$expected_override]" >&2
+                  exit 1
+                fi
+
+                # 6. Runtime tests for bases.cli
+                cli_home="$TMPDIR/cli-home"
+                mkdir -p "$cli_home"
+                cli_base_out="$(
+                  env -i PATH="$PATH" HOME="$cli_home" ORONIX_CONFIG_DIR="${cliCfg}" ORONIX_RUNTIME_DIR="${cliRt}" \
+                    sh -eu -c '
+                      for f in "${cliCfg}/profile.d/"*.sh; do . "$f"; done
+                      printf "GS=%s|A11Y=%s|AT=%s|NIXLD=%s|NIXLDLIB=%s|LOC=%s|SH=%s|PATH=%s" \
+                        "''${GSETTINGS_BACKEND-UNSET}" "''${GTK_A11Y-UNSET}" "''${NO_AT_BRIDGE-UNSET}" \
+                        "''${NIX_LD:-}" "''${NIX_LD_LIBRARY_PATH:-}" "''${LOCALE_ARCHIVE:-}" \
+                        "''${SHELL:-}" "''${PATH:-}"
+                    '
+                )"
+                case "$cli_base_out" in
+                  "GS=UNSET|A11Y=UNSET|AT=UNSET|NIXLD=${cliRt}/share/nix-ld/lib/ld.so|NIXLDLIB=${cliRt}/share/nix-ld/lib|LOC=${cliRt}/lib/locale/locale-archive|SH=${cliRt}/bin/bash|PATH="*"${cliRt}/bin"*) ;;
+                  *)
+                    echo "ERROR: bases.cli base env mismatch: [$cli_base_out]" >&2
+                    exit 1
+                    ;;
+                esac
+
+                # Idempotent user-dirs.dirs seeding for bases.cli
+                test -f "$cli_home/.config/user-dirs.dirs"
+                for d in Desktop Documents Downloads Music Pictures Public Templates Videos; do
+                  test -d "$cli_home/$d"
+                done
+                printf '# cli user edit\n' > "$cli_home/.config/user-dirs.dirs"
+                env -i PATH="$PATH" HOME="$cli_home" ORONIX_CONFIG_DIR="${cliCfg}" \
+                  sh -eu -c '. "${cliCfg}/profile.d/40-oronix-xdg-init.sh"'
+                grep -qx '# cli user edit' "$cli_home/.config/user-dirs.dirs"
+
+                # Drop-in sourcing for bases.cli (instance-env.sh -> ~/.config/oronix/profile.sh)
+                mkdir -p "$cli_home/.config/oronix"
+                cat > "$cli_home/.config/oronix/profile.sh" <<'CLIUSR'
+                export ORONIX_LAYER_SHARED=from-cli-user
+                export ORONIX_CLI_DROPIN=loaded
+                CLIUSR
+                cli_dropin_out="$(
+                  env -i PATH="$PATH" HOME="$cli_home" ORONIX_CONFIG_DIR="${cliCfg}" \
+                    ORONIX_RUNTIME_DIR="${cliRt}" ORONIX_INSTANCE_ENV_FILE="$inst_env" \
+                    sh -eu -c '
+                      for f in "${cliCfg}/profile.d/"*.sh; do . "$f"; done
+                      printf "GS=%s|SHARED=%s|INST=%s|CLIUSR=%s" \
+                        "''${GSETTINGS_BACKEND:-}" "''${ORONIX_LAYER_SHARED:-}" \
+                        "''${ORONIX_LAYER_INST:-}" "''${ORONIX_CLI_DROPIN:-}"
+                    '
+                )"
+                expected_cli_dropin="GS=dconf|SHARED=from-cli-user|INST=only-instance|CLIUSR=loaded"
+                if [ "$cli_dropin_out" != "$expected_cli_dropin" ]; then
+                  echo "ERROR: bases.cli drop-in mismatch: got [$cli_dropin_out], want [$expected_cli_dropin]" >&2
+                  exit 1
+                fi
+
+                # Edge cases: custom XDG_CONFIG_HOME, empty HOME skips user drop-in, directory is not sourced
+                custom_xdg="$TMPDIR/custom-xdg"
+                mkdir -p "$custom_xdg/oronix" "$TMPDIR/dir-as-env"
+                cat > "$custom_xdg/oronix/profile.sh" <<'XDGUSR'
+                export ORONIX_CUSTOM_XDG=yes
+                XDGUSR
+                edge_out="$(
+                  env -i PATH="$PATH" HOME="$cli_home" XDG_CONFIG_HOME="$custom_xdg" \
+                    ORONIX_CONFIG_DIR="${cliCfg}" ORONIX_RUNTIME_DIR="${cliRt}" \
+                    ORONIX_INSTANCE_ENV_FILE="$TMPDIR/dir-as-env" \
+                    sh -eu -c '
+                      . "${cliCfg}/profile.d/50-oronix-user-dropin.sh"
+                      printf "XDG=%s" "''${ORONIX_CUSTOM_XDG:-}"
+                    '
+                )"
+                if [ "$edge_out" != "XDG=yes" ]; then
+                  echo "ERROR: custom XDG_CONFIG_HOME / dir guard mismatch: got [$edge_out]" >&2
+                  exit 1
+                fi
+                nohome_out="$(
+                  env -i PATH="$PATH" HOME="" XDG_CONFIG_HOME="$custom_xdg" \
+                    ORONIX_CONFIG_DIR="${cliCfg}" ORONIX_RUNTIME_DIR="${cliRt}" \
+                    sh -eu -c '
+                      . "${cliCfg}/profile.d/50-oronix-user-dropin.sh"
+                      printf "XDG=%s" "''${ORONIX_CUSTOM_XDG-UNSET}"
+                    '
+                )"
+                if [ "$nohome_out" != "XDG=UNSET" ]; then
+                  echo "ERROR: empty HOME should skip user drop-in, got [$nohome_out]" >&2
+                  exit 1
+                fi
+
+                touch "$out"
+              '';
         }
       );
     };

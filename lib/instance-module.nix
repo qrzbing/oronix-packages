@@ -2,6 +2,7 @@
 
 let
   inherit (lib) mkOption types;
+  common = import ./common.nix { inherit lib; };
 
   envValueType = types.nullOr (
     types.oneOf [
@@ -11,61 +12,7 @@ let
     ]
   );
 
-  defaultApplicationsMenuXml = ''
-    <?xml version="1.0"?>
-    <!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
-     "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
-    <!-- Managed by Oronix -->
-    <Menu>
-      <Name>Applications</Name>
-      <DefaultAppDirs/>
-      <DefaultDirectoryDirs/>
-      <DefaultMergeDirs/>
-      <Menu>
-        <Name>Development</Name>
-        <Include><Category>Development</Category></Include>
-      </Menu>
-      <Menu>
-        <Name>Games</Name>
-        <Include><Category>Game</Category></Include>
-      </Menu>
-      <Menu>
-        <Name>Graphics</Name>
-        <Include><Category>Graphics</Category></Include>
-      </Menu>
-      <Menu>
-        <Name>Internet</Name>
-        <Include><Category>Network</Category></Include>
-      </Menu>
-      <Menu>
-        <Name>Multimedia</Name>
-        <Include>
-          <Or>
-            <Category>AudioVideo</Category>
-            <Category>Audio</Category>
-            <Category>Video</Category>
-          </Or>
-        </Include>
-      </Menu>
-      <Menu>
-        <Name>Office</Name>
-        <Include><Category>Office</Category></Include>
-      </Menu>
-      <Menu>
-        <Name>System</Name>
-        <Include><Category>System</Category></Include>
-      </Menu>
-      <Menu>
-        <Name>Utilities</Name>
-        <Include><Category>Utility</Category></Include>
-      </Menu>
-      <Menu>
-        <Name>Other</Name>
-        <OnlyUnallocated/>
-        <Include><All/></Include>
-      </Menu>
-    </Menu>
-  '';
+  defaultApplicationsMenuXml = common.defaultApplicationsMenuXml;
 
   appSubmodule = types.submodule {
     options = {

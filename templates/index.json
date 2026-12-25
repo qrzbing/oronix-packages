@@ -4,6 +4,7 @@
   "presets": [
     {
       "id": "starter-desktop",
+      "baseProfile": "desktop",
       "name": {
         "en": "Starter Desktop",
         "zh-CN": "桌面入门套件"
@@ -52,6 +53,7 @@
     },
     {
       "id": "kde-desktop",
+      "baseProfile": "desktop",
       "name": {
         "en": "KDE File Manager Suite",
         "zh-CN": "KDE 文件管理完整套件"
@@ -79,6 +81,7 @@
     },
     {
       "id": "gpu-benchmark",
+      "baseProfile": "desktop",
       "name": {
         "en": "GPU Benchmark Demo",
         "zh-CN": "GPU 性能基准演示"
@@ -133,6 +136,7 @@
     },
     {
       "id": "creative-suite",
+      "baseProfile": "desktop",
       "name": {
         "en": "Blender + Krita Creative Suite",
         "zh-CN": "Blender + Krita 创意套件"
@@ -171,6 +175,7 @@
     },
     {
       "id": "dev-workspace",
+      "baseProfile": "desktop",
       "name": {
         "en": "VSCodium + Zed Dev Workspace",
         "zh-CN": "VSCodium + Zed 开发工作站"
@@ -203,6 +208,7 @@
     },
     {
       "id": "local-vulkan-ai",
+      "baseProfile": "desktop",
       "name": {
         "en": "Local Vulkan AI",
         "zh-CN": "本地 Vulkan AI"
@@ -245,6 +251,7 @@
     },
     {
       "id": "wps-office",
+      "baseProfile": "desktop",
       "name": {
         "en": "WPS Office Suite",
         "zh-CN": "WPS Office 办公套件"
@@ -294,6 +301,7 @@
     },
     {
       "id": "box64-wine",
+      "baseProfile": "desktop",
       "name": {
         "en": "Windows Apps (Box64 + Wine · Experimental)",
         "zh-CN": "Windows 应用 (Box64 + Wine · 实验性)"
@@ -352,6 +360,47 @@
           "key": "builtin:wine-dxvk",
           "name": "Wine / DXVK Status & Setup",
           "exec": "oronix-wine-dxvk",
+          "terminal": true
+        }
+      ]
+    },
+    {
+      "id": "cli-workspace",
+      "baseProfile": "cli",
+      "name": {
+        "en": "CLI Workspace",
+        "zh-CN": "轻量命令行工作区"
+      },
+      "description": {
+        "en": "Lightweight headless CLI environment built on the minimal cli base profile (no Xwayland, fonts, or desktop overhead) with Git, ripgrep, fd, htop, fastfetch, curl, tmux, and Vim.",
+        "zh-CN": "基于极简 cli 基础配置的轻量无桌面命令行环境（不含 Xwayland、字体与桌面开销），预装 Git、ripgrep、fd、htop、fastfetch、curl、tmux 与 Vim。"
+      },
+      "suggestedName": "CLI",
+      "sizeTier": "light",
+      "systems": [
+        "aarch64-linux",
+        "x86_64-linux"
+      ],
+      "flakeAttr": "preset-cli",
+      "packages": [
+        {
+          "sourceId": "oronix-packages",
+          "attr": "preset-cli"
+        }
+      ],
+      "instance": {},
+      "appOverrides": {},
+      "customApps": [
+        {
+          "key": "builtin:cli-info",
+          "name": "System Info (fastfetch)",
+          "exec": "fastfetch --logo-type small",
+          "terminal": true
+        },
+        {
+          "key": "builtin:cli-htop",
+          "name": "System Monitor (htop)",
+          "exec": "htop",
           "terminal": true
         }
       ]

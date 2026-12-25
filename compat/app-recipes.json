@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "recipes": {
+    "firefox": [
+      "firefox",
+      "firefox-esr",
+      "firefox-developer-edition",
+      "firefox-nightly",
+      "librewolf",
+      "waterfox",
+      "thunderbird",
+      "zen",
+      "zen-bin",
+      "floorp"
+    ],
+    "electron": [
+      "code",
+      "code-oss",
+      "code-insiders",
+      "codium",
+      "vscodium",
+      "cursor",
+      "windsurf",
+      "electron",
+      "chromium",
+      "google-chrome",
+      "google-chrome-stable",
+      "brave",
+      "brave-browser",
+      "obsidian",
+      "discord",
+      "slack",
+      "element-desktop",
+      "signal-desktop",
+      "spotify",
+      "vesktop",
+      "paseo-desktop"
+    ],
+    "vscode": [
+      "code",
+      "code-oss",
+      "code-insiders",
+      "codium",
+      "vscodium",
+      "cursor",
+      "windsurf"
+    ],
+    "zed": [
+      "zed",
+      "zeditor",
+      "zed-editor",
+      "zed-preview",
+      "dev.zed.zed",
+      "dev.zed.zed-preview"
+    ],
+    "x11": [
+      "wps",
+      "et",
+      "wpp",
+      "wpspdf",
+      "wpsoffice",
+      "wps-office-wps",
+      "wps-office-et",
+      "wps-office-wpp",
+      "wps-office-pdf",
+      "wps-office-prometheus"
+    ],
+    "wine": [
+      "wine",
+      "wine64",
+      "oronix-wine",
+      "winecfg",
+      "wineboot",
+      "wineconsole",
+      "box64",
+      "oronix-box64",
+      "explorer.exe",
+      "regedit",
+      "msiexec",
+      "winefile",
+      "notepad"
+    ]
+  },
+  "paseoApps": [
+    "paseo",
+    "paseo-desktop"
+  ],
+  "appEnvDefaults": {}
+}

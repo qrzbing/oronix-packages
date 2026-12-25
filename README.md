@@ -11,10 +11,11 @@ Oronix 官方外部 Nix Flake 与静态元数据目录仓库，提供零编译�
 - **Zero C compilation on mobile / 移动端零 C 编译**: Heavy upstream packages come straight from `cache.nixos.org`; Turnip and PanVK-kbase derivations wrap prebuilt ARM64 glibc releases with `stdenvNoCC + autoPatchelfHook + unzip` (`patchelf` normalizes `libSPIRV-Tools-shared.so` for PanVK).
 - **Single source of truth / 单一事实来源**:
   - `drivers/drivers.json` — Daily-updated static GPU driver catalog (`schemaVersion: 1`, backward-compatible top-level Turnip catalog from `The412Banner/Banners-Turnip` plus `families.panvk` from `zenithblue-oss/panvk-kbase-android`, SHA-256 digests, variant fallback orders, and multi-vendor `deviceRules` including `unsupportedRules` & `familyRules`). `pkgs/turnip/default.nix` and `pkgs/panvk/default.nix` read this file directly.
-  - `templates/index.json` — Static catalog of official Oronix instance presets with bilingual (`en` / `zh-CN`) metadata, portable instance settings, and thin CLI launchers.
+  - `templates/index.json` — Static catalog of official Oronix instance presets with bilingual (`en` / `zh-CN`) metadata, `baseProfile` (`desktop` | `cli`), portable instance settings, and thin CLI launchers.
+  - `compat/app-recipes.json` — Externalized app compatibility recipe mappings (`firefox`, `electron`, `vscode`, `zed`, `x11`, `wine`), `paseoApps`, and schema-validated `appEnvDefaults`.
   - `store/index.json` & `store/featured.json` — Prebuilt lightweight flake package index (`NixStoreLogic.trimPackagesJson` compatible) and curated bilingual store showcase catalog.
   - `pkgs/` — Modular Nix derivations exported via `packages`, `overlays.default`, and `checks`.
-  - `lib/` — Declarative per-instance Nix runtime & config builder (`lib.mkInstance`) consumed by Oronix instances' `/etc/oronix/flake/flake.nix` + user-editable `local.nix` (outputs `runtime`, `config`, `fonts-conf`, `opengl-driver`).
+  - `lib/` — Shared base profile builders exported via `legacyPackages.<system>.bases.{desktop,cli}` plus the declarative per-instance builder `lib.mkInstance`.
 
 ## Exported Packages / 导出包列表
 
@@ -32,6 +33,16 @@ Oronix 官方外部 Nix Flake 与静态元数据目录仓库，提供零编译�
 | `preset-dev` | `vscodium`, `zed-editor`, `git`, `ripgrep`, `fd`, `foot`, `zenity` |
 | `preset-vulkan-ai` | `llama-cpp-vulkan`, `vulkan-tools`, `curl`, `ai-tools` |
 | `preset-office-fonts` | `carlito`, `caladea`, `liberation_ttf`, `dejavu_fonts` |
+| `preset-cli` | Lightweight CLI workspace bundle (`git`, `ripgrep`, `fd`, `htop`, `fastfetch`, `curl`, `tmux`, `vim`) |
+
+### Managed Base Profiles (`legacyPackages.<system>.bases`) / 基础运行时配置
+
+Exported under `legacyPackages.<system>.bases` (keeping `store/index.json` focused on user-installable packages while supporting `nix build github:qrzbing/oronix-packages#bases.<profile>.<output>`):
+
+| Attribute | Outputs / 导出内容 | Description / 说明 |
+| --- | --- | --- |
+| `bases.desktop` | `runtime` (`oronix-runtime-desktop`), `config` (`oronix-config-desktop`), `fonts-conf` (`oronix-fonts.conf`), `opengl-driver` (`oronix-opengl-driver`) | Full GUI runtime (Xwayland, DBus, fontconfig, Office Latin fonts, GTK schemas/icons, ALSA Pulse, nix-ld) and `profile.d` scripts including desktop defaults, XDG init, and `/etc/oronix/instance-env.sh` + `~/.config/oronix/profile.sh` drop-ins |
+| `bases.cli` | `runtime` (`oronix-runtime-cli`), `config` (`oronix-config-cli`) | Lightweight headless CLI runtime (`bashInteractive`, glibc locales, tzdata, `nix-ld`) and `profile.d` scripts without Xwayland, fonts, desktop env defaults, or OpenGL driver overhead |
 
 ### ARM64 only (`aarch64-linux`)
 

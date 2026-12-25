@@ -130,6 +130,25 @@ in
       platforms = commonPlatforms;
     };
   };
+
+  preset-cli = pkgs.buildEnv {
+    name = "oronix-preset-cli";
+    ignoreCollisions = true;
+    paths = with pkgs; [
+      git
+      ripgrep
+      fd
+      htop
+      fastfetch
+      curl
+      tmux
+      vim
+    ];
+    meta = {
+      description = "Oronix CLI workspace preset (git, ripgrep, fd, htop, fastfetch, curl, tmux, vim)";
+      platforms = commonPlatforms;
+    };
+  };
 }
 // lib.optionalAttrs (system == "aarch64-linux") {
   preset-box64-wine = pkgs.buildEnv {
