@@ -14,6 +14,7 @@ Oronix 官方外部 Nix Flake 与静态元数据目录仓库，提供零编译�
   - `templates/index.json` — Static catalog of official Oronix instance presets with bilingual (`en` / `zh-CN`) metadata, portable instance settings, and thin CLI launchers.
   - `store/index.json` & `store/featured.json` — Prebuilt lightweight flake package index (`NixStoreLogic.trimPackagesJson` compatible) and curated bilingual store showcase catalog.
   - `pkgs/` — Modular Nix derivations exported via `packages`, `overlays.default`, and `checks`.
+  - `lib/` — Declarative per-instance Nix runtime & config builder (`lib.mkInstance`) consumed by Oronix instances' `/etc/oronix/flake/flake.nix` + user-editable `local.nix` (outputs `runtime`, `config`, `fonts-conf`, `opengl-driver`).
 
 ## Exported Packages / 导出包列表
 

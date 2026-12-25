@@ -68,6 +68,8 @@
         // presetPackages;
     in
     {
+      lib = import ./lib;
+
       packages = forAllSystems mkPackages;
 
       overlays.default =
@@ -149,6 +151,143 @@
                   sh -n "$bin"
                 done
               ''}
+              touch "$out"
+            '';
+          mk-instance-check =
+            let
+              defaultInst = self.lib.mkInstance {
+                inherit nixpkgs;
+                systems = [ system ];
+              };
+              customInst = self.lib.mkInstance {
+                inherit nixpkgs;
+                systems = [ system ];
+                modules = [
+                  (
+                    { pkgs, ... }:
+                    {
+                      env = {
+                        EDITOR = "nvim";
+                        ORONIX_TEST_INT = 42;
+                        ORONIX_TEST_BOOL = true;
+                        ORONIX_TEST_FALSE = false;
+                        ORONIX_TEST_UNSET = null;
+                        ORONIX_TEST_QUOTE = "a'b c";
+                      };
+                      shellInit = ''
+                        export ORONIX_SHELL_INIT_RAN="yes"
+                      '';
+                      fonts.extraConfig = ''
+                        <!-- custom fontconfig test -->
+                      '';
+                      apps = {
+                        "demo-app" = {
+                          env = {
+                            DEMO_FROM_BASE = "base";
+                            DEMO_SHARED = "from-base";
+                            DEMO_DROP = null;
+                          };
+                          extraArgs = [
+                            "--flag-one"
+                            "two words"
+                            "it's quoted"
+                            ''say "hi"''
+                            "$HOME/literal"
+                            "back\\slash"
+                          ];
+                          preExec = ''
+                            export DEMO_PRE_RAN="base"
+                          '';
+                        };
+                        "builtin:demo-app" = {
+                          env = {
+                            DEMO_SHARED = "from-key";
+                          };
+                          extraArgs = [ "--from-key" ];
+                          preExec = ''
+                            export DEMO_PRE_RAN="''${DEMO_PRE_RAN:-}:key"
+                          '';
+                        };
+                      };
+                    }
+                  )
+                ];
+              };
+              defCfg = defaultInst.packages.${system}.config;
+              defFonts = defaultInst.packages.${system}.fonts-conf;
+              custCfg = customInst.packages.${system}.config;
+              custFonts = customInst.packages.${system}.fonts-conf;
+            in
+            pkgs.runCommand "oronix-mk-instance-check" { } ''
+              set -euo pipefail
+
+              # 1. Default instance config & fonts-conf checks
+              for f in "${defCfg}/profile.d/"*.sh "${defCfg}/bin/oronix-run"; do
+                echo "Syntax checking $f"
+                sh -n "$f"
+              done
+              test -x "${defCfg}/bin/oronix-run"
+              test -f "${defCfg}/xdg/menus/applications.menu"
+              test -f "${defCfg}/templates/user-dirs.dirs"
+              ${pkgs.python3}/bin/python3 -c 'import sys, xml.etree.ElementTree as ET; ET.parse(sys.argv[1]); ET.parse(sys.argv[2]); ET.parse(sys.argv[3])' \
+                "${defFonts}" "${custFonts}" "${defCfg}/xdg/menus/applications.menu"
+              grep -q '<!-- custom fontconfig test -->' "${custFonts}"
+
+              # 2. Custom instance profile.d runtime semantics (env, unset, shellInit, idempotent user-dirs)
+              for f in "${custCfg}/profile.d/"*.sh "${custCfg}/apps/overrides/"*.sh "${custCfg}/bin/oronix-run"; do
+                sh -n "$f"
+              done
+              test -f "${custCfg}/apps/overrides/demo-app.sh"
+              test -f "${custCfg}/apps/overrides/builtin_c_demo-app.sh"
+
+              tmp_home="$TMPDIR/home"
+              mkdir -p "$tmp_home"
+              out_env="$(
+                env -i PATH="$PATH" HOME="$tmp_home" ORONIX_CONFIG_DIR="${custCfg}" ORONIX_TEST_UNSET=stale \
+                  sh -c '
+                    for f in "${custCfg}/profile.d/"*.sh; do . "$f"; done
+                    printf "GS=%s|A11Y=%s|ED=%s|INT=%s|T=%s|F=%s|UN=%s|Q=%s|SI=%s" \
+                      "''${GSETTINGS_BACKEND:-}" "''${GTK_A11Y:-}" "''${EDITOR:-}" \
+                      "''${ORONIX_TEST_INT:-}" "''${ORONIX_TEST_BOOL:-}" "''${ORONIX_TEST_FALSE:-}" \
+                      "''${ORONIX_TEST_UNSET-UNSET}" "''${ORONIX_TEST_QUOTE:-}" "''${ORONIX_SHELL_INIT_RAN:-}"
+                  '
+              )"
+              expected_env="GS=keyfile|A11Y=none|ED=nvim|INT=42|T=1|F=0|UN=UNSET|Q=a'b c|SI=yes"
+              if [ "$out_env" != "$expected_env" ]; then
+                echo "ERROR: profile env mismatch: got [$out_env], want [$expected_env]" >&2
+                exit 1
+              fi
+
+              # user-dirs.dirs seeded once and preserved across user edits
+              test -f "$tmp_home/.config/user-dirs.dirs"
+              test -d "$tmp_home/Documents"
+              test -d "$tmp_home/Downloads"
+              printf '# user custom\n' > "$tmp_home/.config/user-dirs.dirs"
+              env -i PATH="$PATH" HOME="$tmp_home" ORONIX_CONFIG_DIR="${custCfg}" \
+                sh -c '. "${custCfg}/profile.d/40-oronix-xdg-init.sh"'
+              grep -qx '# user custom' "$tmp_home/.config/user-dirs.dirs"
+
+              # 3. oronix-run applies execBase + --key overrides, unset, preExec, and quoted extraArgs
+              probe_dir="$TMPDIR/probe-bin"
+              mkdir -p "$probe_dir"
+              cat > "$probe_dir/demo-app" <<'PROBE'
+              #!/bin/sh
+              printf 'BASE=%s|SHARED=%s|DROP=%s|PRE=%s|ARGS=' \
+                "''${DEMO_FROM_BASE:-}" "''${DEMO_SHARED:-}" "''${DEMO_DROP-UNSET}" "''${DEMO_PRE_RAN:-}"
+              for a in "$@"; do printf '[%s]' "$a"; done
+              PROBE
+              chmod 755 "$probe_dir/demo-app"
+
+              run_out="$(
+                env -i PATH="$probe_dir:$PATH" HOME="$tmp_home" ORONIX_CONFIG_DIR="${custCfg}" DEMO_DROP=yes \
+                  "${custCfg}/bin/oronix-run" --key builtin:demo-app demo-app "user arg"
+              )"
+              expected_run='BASE=base|SHARED=from-key|DROP=UNSET|PRE=base:key|ARGS=[--flag-one][two words][it'\'''s quoted][say "hi"][$HOME/literal][back\slash][--from-key][user arg]'
+              if [ "$run_out" != "$expected_run" ]; then
+                echo "ERROR: oronix-run mismatch: got [$run_out], want [$expected_run]" >&2
+                exit 1
+              fi
+
               touch "$out"
             '';
         }
