@@ -1,0 +1,141 @@
+From: hazerbvisor <323017976+hazerbvisor@users.noreply.github.com>
+Subject: [PATCH] panvk/kbase: close imported sync files on payload retirement (Mesa 27 rebase)
+
+Release imported sync-file waiters when their payload is retired, while
+preserving ownership during an active wait and retaining timed-out waiters.
+
+Rebased cleanly (zero offset / zero fuzz) onto Mesa 27.0.0-devel base
+3d8cf514edb55209111fbda3dbc6d6cb48717af0 + zenithblue-oss/panvk-kbase-android
+patches/mesa-27/0001..0039 (commit aaf77dcc926f10330066ac81295b629aa2f79e02;
+patch series commit fd636af89c34e728d5b25c63636cfa635f1a5fe5).
+
+Upstream-PR: https://github.com/zenithblue-oss/panvk-kbase-android/pull/66
+Upstream-Head: 85fdbf10302afc24866c743a1bff5a6f66b10e2d
+---
+diff --git a/src/panfrost/vulkan/panvk_physical_device.c b/src/panfrost/vulkan/panvk_physical_device.c
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -693,6 +693,13 @@ kbase_cpu_sync_init(struct vk_device *device, struct vk_sync *sync,
+    return VK_SUCCESS;
+ }
+ 
++static VkResult
++kbase_sync_file_wait_func(void *data, const uint64_t *targets,
++                          uint64_t abs_timeout_ns);
++
++static void
++kbase_sync_file_waiter_destroy(void *data);
++
+ static void
+ kbase_sync_file_waiter_free(struct kbase_cpu_sync *ks);
+ 
+@@ -711,6 +718,9 @@ kbase_cpu_sync_signal(UNUSED struct vk_device *device, struct vk_sync *sync,
+ {
+    struct kbase_cpu_sync *ks = container_of(sync, struct kbase_cpu_sync, sync);
+    mtx_lock(&ks->mutex);
++   /* The active wait owns an imported waiter until the callback returns. */
++   if (ks->state != KBASE_CPU_SYNC_WAITING)
++      kbase_sync_file_waiter_free(ks);
+    ks->state = KBASE_CPU_SYNC_SIGNALED;
+    ks->result = VK_SUCCESS;
+    ks->pending_data = NULL;
+@@ -726,6 +736,7 @@ kbase_cpu_sync_reset(UNUSED struct vk_device *device, struct vk_sync *sync)
+    struct kbase_cpu_sync *ks = container_of(sync, struct kbase_cpu_sync, sync);
+    mtx_lock(&ks->mutex);
+    assert(ks->state != KBASE_CPU_SYNC_WAITING);
++   kbase_sync_file_waiter_free(ks);
+    ks->state = KBASE_CPU_SYNC_RESET;
+    ks->result = VK_SUCCESS;
+    ks->pending_data = NULL;
+@@ -757,6 +768,8 @@ panvk_kbase_sync_set_pending(
+     * (e.g. a reused WSI semaphore that was CPU-waited) is legal.  Only an
+     * in-progress wait on the old payload would be a genuine bug. */
+    assert(ks->state != KBASE_CPU_SYNC_WAITING);
++   if (ks->pending_data != data || ks->pending_wait != wait)
++      kbase_sync_file_waiter_free(ks);
+    ks->pending_data = data;
+    ks->pending_wait = wait;
+    memcpy(ks->targets, targets, sizeof(ks->targets));
+@@ -866,6 +879,18 @@ kbase_cpu_sync_wait_one(struct vk_device *device, struct kbase_cpu_sync *ks,
+          VkResult result = wait(data, targets, abs_timeout_ns);
+ 
+          mtx_lock(&ks->mutex);
++         if (wait == kbase_sync_file_wait_func) {
++            if (ks->state != KBASE_CPU_SYNC_WAITING ||
++                ks->pending_data != data || ks->pending_wait != wait) {
++               /* A signal displaced this payload while poll() was unlocked.
++                * Leave the replacement untouched and inspect it again. */
++               kbase_sync_file_waiter_destroy(data);
++               continue;
++            }
++            if (result != VK_TIMEOUT)
++               kbase_sync_file_waiter_free(ks);
++         }
++
+          if (result == VK_SUCCESS) {
+             ks->state = KBASE_CPU_SYNC_SIGNALED;
+             ks->pending_data = NULL;
+@@ -993,6 +1018,8 @@ kbase_cpu_sync_move(UNUSED struct vk_device *device, struct vk_sync *dst,
+    assert(ks_src->state != KBASE_CPU_SYNC_WAITING);
+    assert(ks_dst->state != KBASE_CPU_SYNC_WAITING);
+ 
++   kbase_sync_file_waiter_free(ks_dst);
++
+    ks_dst->state = ks_src->state;
+    ks_dst->result = ks_src->result;
+    ks_dst->pending_data = ks_src->pending_data;
+@@ -1056,14 +1083,20 @@ kbase_sync_file_wait_func(void *data, UNUSED const uint64_t *targets,
+    }
+ }
+ 
++static void
++kbase_sync_file_waiter_destroy(void *data)
++{
++   struct kbase_sync_file_waiter *waiter = data;
++   if (waiter->fd >= 0)
++      close(waiter->fd);
++   free(waiter);
++}
++
+ static void
+ kbase_sync_file_waiter_free(struct kbase_cpu_sync *ks)
+ {
+    if (ks->pending_wait == kbase_sync_file_wait_func && ks->pending_data) {
+-      struct kbase_sync_file_waiter *waiter = ks->pending_data;
+-      if (waiter->fd >= 0)
+-         close(waiter->fd);
+-      free(waiter);
++      kbase_sync_file_waiter_destroy(ks->pending_data);
+       ks->pending_data = NULL;
+       ks->pending_wait = NULL;
+    }
+@@ -1074,16 +1107,14 @@ kbase_cpu_sync_import_sync_file(struct vk_device *device,
+                                 struct vk_sync *sync,
+                                 int sync_file)
+ {
+-   struct kbase_cpu_sync *ks = container_of(sync, struct kbase_cpu_sync, sync);
+-
+    if (sync_file < 0) {
+       return vk_errorf(device, VK_ERROR_INVALID_EXTERNAL_HANDLE,
+                        "Invalid sync_file fd: %d", sync_file);
+    }
+ 
+-   int fd = dup(sync_file);
++   int fd = fcntl(sync_file, F_DUPFD_CLOEXEC, 0);
+    if (fd < 0)
+-      return vk_errorf(device, VK_ERROR_OUT_OF_HOST_MEMORY, "dup() failed: %m");
++      return vk_errorf(device, VK_ERROR_OUT_OF_HOST_MEMORY, "sync_file duplication failed: %m");
+ 
+    struct kbase_sync_file_waiter *waiter = malloc(sizeof(*waiter));
+    if (!waiter) {
+@@ -1094,10 +1125,6 @@ kbase_cpu_sync_import_sync_file(struct vk_device *device,
+ 
+    uint64_t targets[PANVK_KBASE_SYNC_TARGET_COUNT] = {0};
+ 
+-   mtx_lock(&ks->mutex);
+-   kbase_sync_file_waiter_free(ks);
+-   mtx_unlock(&ks->mutex);
+-
+    panvk_kbase_sync_set_pending(sync, waiter, kbase_sync_file_wait_func, targets,
+                                 NULL);
+ 

@@ -1,0 +1,942 @@
+name: Build PanVK Hotfix (Mesa 27 + PR #66)
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: "zenithblue-oss/panvk-kbase-android commit SHA (containing patches/mesa-27/0001..0039)"
+        type: string
+        required: true
+        default: "aaf77dcc926f10330066ac81295b629aa2f79e02"
+      mesa_commit:
+        description: "Mesa base commit SHA (27.0.0-devel)"
+        type: string
+        required: true
+        default: "3d8cf514edb55209111fbda3dbc6d6cb48717af0"
+      hotfix_tag:
+        description: "Oronix hotfix release tag"
+        type: string
+        required: true
+        default: "panvk-kbase-v27.0.0-oronix.1"
+      build_guest:
+        description: "Build Guest Linux glibc aarch64 EMULATOR.zip"
+        type: boolean
+        required: true
+        default: true
+      build_host:
+        description: "Build Host Android Bionic aarch64 (API 29, 16 KiB aligned) adrenotools.zip"
+        type: boolean
+        required: true
+        default: true
+      publish_release:
+        description: "Create or update GitHub Release with verified artifacts"
+        type: boolean
+        required: true
+        default: true
+
+concurrency:
+  group: build-panvk-hotfix-${{ inputs.hotfix_tag }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-guest-glibc:
+    name: Build Guest Linux glibc aarch64
+    if: ${{ inputs.build_guest }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      UPSTREAM_REPO: zenithblue-oss/panvk-kbase-android
+      UPSTREAM_REF: ${{ inputs.upstream_ref }}
+      MESA_COMMIT: ${{ inputs.mesa_commit }}
+      HOTFIX_TAG: ${{ inputs.hotfix_tag }}
+    steps:
+      - name: Checkout oronix-packages
+        uses: actions/checkout@v7
+
+      - name: Validate workflow inputs
+        run: |
+          set -euo pipefail
+          [[ "$MESA_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR: mesa_commit must be a 40-char lowercase hex SHA" >&2; exit 2; }
+          [[ "$UPSTREAM_REF" =~ ^[0-9A-Za-z._/-]{4,128}$ ]] || { echo "ERROR: invalid upstream_ref" >&2; exit 2; }
+          [[ "$HOTFIX_TAG" =~ ^[0-9A-Za-z._-]{3,80}$ ]] || { echo "ERROR: invalid hotfix_tag" >&2; exit 2; }
+
+      - name: Install native ARM64 Mesa 27 build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bison \
+            binutils \
+            ca-certificates \
+            clang-18 \
+            flex \
+            git \
+            glslang-tools \
+            libclang-18-dev \
+            libclang-common-18-dev \
+            libclang-cpp18-dev \
+            libclc-18-dev \
+            libdrm-dev \
+            libexpat1-dev \
+            libllvmspirvlib-18-dev \
+            libwayland-dev \
+            libwayland-egl-backend-dev \
+            libx11-dev \
+            libx11-xcb-dev \
+            libxcb-dri3-dev \
+            libxcb-present-dev \
+            libxcb-randr0-dev \
+            libxcb-shm0-dev \
+            libxcb-sync-dev \
+            libxcb-xfixes0-dev \
+            libxcb1-dev \
+            libxshmfence-dev \
+            llvm-18-dev \
+            ninja-build \
+            patchelf \
+            pkg-config \
+            python3-mako \
+            python3-packaging \
+            python3-pip \
+            python3-venv \
+            python3-yaml \
+            spirv-headers \
+            spirv-tools \
+            unzip \
+            wayland-protocols \
+            zip \
+            zlib1g-dev
+
+          # Mesa 27 requires meson >= 1.7.0 (Ubuntu 24.04 apt ships 1.3.x).
+          python3 -m venv "$RUNNER_TEMP/mesa-venv"
+          "$RUNNER_TEMP/mesa-venv/bin/pip" install --no-cache-dir 'meson>=1.7.0' mako pyyaml packaging
+          echo "$RUNNER_TEMP/mesa-venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/mesa-venv/bin/meson" --version
+          pkg-config --atleast-version=2024.1 SPIRV-Tools
+
+      - name: Fetch Mesa base, upstream patches, and apply PR #66 hotfix
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/panvk-guest"
+          rm -rf "$WORK"
+          mkdir -p "$WORK"
+
+          # Sparse partial clone of upstream repo (avoids pulling large release screenshots/binaries).
+          git clone --filter=blob:none --no-checkout --sparse \
+            "https://github.com/${UPSTREAM_REPO}.git" "$WORK/upstream"
+          git -C "$WORK/upstream" sparse-checkout set --no-cone \
+            '/patches/mesa-27/[0-9][0-9][0-9][0-9]-*.patch' \
+            '/meson/' \
+            '/scripts/driver_identity.py'
+          git -C "$WORK/upstream" fetch --depth=1 origin "$UPSTREAM_REF"
+          git -C "$WORK/upstream" checkout --detach FETCH_HEAD
+          UPSTREAM_RESOLVED="$(git -C "$WORK/upstream" rev-parse HEAD)"
+          echo "Resolved upstream ref: $UPSTREAM_RESOLVED"
+
+          # Shallow fetch exact Mesa base commit.
+          git init "$WORK/mesa"
+          git -C "$WORK/mesa" remote add origin https://gitlab.freedesktop.org/mesa/mesa.git
+          git -C "$WORK/mesa" fetch --depth=1 origin "$MESA_COMMIT"
+          git -C "$WORK/mesa" checkout --detach FETCH_HEAD
+          test "$(git -C "$WORK/mesa" rev-parse HEAD)" = "$MESA_COMMIT"
+
+          # Apply upstream Mesa 27 patches in exact ASCII sorted order.
+          mapfile -t mesa27_patches < <(
+            LC_ALL=C find "$WORK/upstream/patches/mesa-27" -maxdepth 1 -type f -name '[0-9][0-9][0-9][0-9]-*.patch' \
+              | LC_ALL=C sort
+          )
+          if [ "${#mesa27_patches[@]}" -eq 0 ]; then
+            echo "ERROR: no upstream patches/mesa-27/*.patch found at $UPSTREAM_RESOLVED" >&2
+            exit 1
+          fi
+          echo "Applying ${#mesa27_patches[@]} upstream Mesa 27 patches..."
+          for p in "${mesa27_patches[@]}"; do
+            echo "  APPLY $(basename "$p")"
+            git -C "$WORK/mesa" apply --check "$p"
+            git -C "$WORK/mesa" apply "$p"
+          done
+
+          # Apply Oronix PR #66 Mesa 27 hotfix patch with strict zero-offset / zero-fuzz check.
+          HOTFIX_PATCH="$GITHUB_WORKSPACE/patches/panvk/0176-kbase-close-imported-sync-files-mesa27.patch"
+          test -f "$HOTFIX_PATCH"
+          echo "Checking hotfix patch (zero fuzz / zero offset): $HOTFIX_PATCH"
+          VOUT="$(git -C "$WORK/mesa" apply --check --unidiff-zero -v "$HOTFIX_PATCH" 2>&1)"
+          printf '%s\n' "$VOUT"
+          if printf '%s\n' "$VOUT" | grep -qiE 'offset|fuzz'; then
+            echo "ERROR: hotfix patch applied with offset or fuzz; rebase against upstream_ref" >&2
+            exit 1
+          fi
+          git -C "$WORK/mesa" apply "$HOTFIX_PATCH"
+
+          HOTFIX_PATCH_SHA256="$(sha256sum "$HOTFIX_PATCH" | awk '{print $1}')"
+          MESA_GIT_SHA1_OVERRIDE="$(python3 -c 'import hashlib, sys; print(hashlib.sha256("\n".join(sys.argv[1:]).encode()).hexdigest()[:10])' \
+            "$MESA_COMMIT" "$UPSTREAM_RESOLVED" "$HOTFIX_PATCH_SHA256")"
+          {
+            echo "WORK=$WORK"
+            echo "UPSTREAM_RESOLVED=$UPSTREAM_RESOLVED"
+            echo "UPSTREAM_PATCH_COUNT=${#mesa27_patches[@]}"
+            echo "HOTFIX_PATCH_SHA256=$HOTFIX_PATCH_SHA256"
+            echo "MESA_GIT_SHA1_OVERRIDE=$MESA_GIT_SHA1_OVERRIDE"
+          } >> "$GITHUB_ENV"
+          echo "MESA_GIT_SHA1_OVERRIDE=$MESA_GIT_SHA1_OVERRIDE"
+
+      - name: Bootstrap native ARM64 host codegen tools (LLVM 18)
+        run: |
+          set -euo pipefail
+          cat > "$WORK/host-llvm18.native.ini" <<'EOF'
+          [binaries]
+          c = 'clang-18'
+          cpp = 'clang++-18'
+          llvm-config = '/usr/bin/llvm-config-18'
+          EOF
+
+          meson setup "$WORK/build-host-tools" "$WORK/mesa" \
+            --native-file "$WORK/host-llvm18.native.ini" \
+            -Dbuildtype=release \
+            -Dgallium-drivers= \
+            -Dvulkan-drivers=panfrost \
+            -Dpanfrost-kmds=kbase \
+            -Dplatforms= \
+            -Dglx=disabled -Degl=disabled -Dgbm=disabled \
+            -Dopengl=false -Dgles1=disabled -Dgles2=disabled \
+            -Dmesa-clc=enabled -Dinstall-mesa-clc=true \
+            -Dprecomp-compiler=enabled -Dinstall-precomp-compiler=true \
+            -Dllvm=enabled \
+            -Dzstd=disabled -Dlibunwind=disabled -Dvalgrind=disabled
+
+          ninja -j"$(nproc)" -C "$WORK/build-host-tools" \
+            src/compiler/clc/mesa_clc \
+            src/compiler/spirv/vtn_bindgen2 \
+            src/panfrost/clc/panfrost_compile
+
+          mkdir -p "$WORK/build-host-tools/bin"
+          for tool in \
+            src/compiler/clc/mesa_clc \
+            src/compiler/spirv/vtn_bindgen2 \
+            src/panfrost/clc/panfrost_compile; do
+            ln -sf "../$tool" "$WORK/build-host-tools/bin/$(basename "$tool")"
+          done
+
+      - name: Configure and compile Guest glibc libvulkan_panfrost.so
+        run: |
+          set -euo pipefail
+          cat > "$WORK/linux-aarch64-native.ini" <<'EOF'
+          [binaries]
+          c = 'clang-18'
+          cpp = 'clang++-18'
+          ar = 'ar'
+          strip = 'strip'
+          pkg-config = 'pkg-config'
+
+          [host_machine]
+          system = 'linux'
+          cpu_family = 'aarch64'
+          cpu = 'aarch64'
+          endian = 'little'
+          EOF
+
+          # Use prebuilt host tools so libvulkan_panfrost.so does not link LLVM or SPIRV-Tools.
+          PATH="$WORK/build-host-tools/bin:$PATH" \
+          meson setup "$WORK/build-glibc" "$WORK/mesa" \
+            --native-file "$WORK/linux-aarch64-native.ini" \
+            -Dbuildtype=release \
+            -Dplatforms=x11,wayland \
+            -Dgallium-drivers= \
+            -Dvulkan-drivers=panfrost \
+            -Dpanfrost-kmds=kbase \
+            -Dmesa-clc=system \
+            -Dprecomp-compiler=system \
+            -Dllvm=disabled \
+            -Dspirv-tools=disabled \
+            -Dxlib-lease=disabled \
+            -Degl=disabled -Dgles1=disabled -Dgles2=disabled -Dopengl=false \
+            -Dglx=disabled -Dgbm=disabled -Dzstd=disabled -Dlibunwind=disabled \
+            -Dvalgrind=disabled
+
+          ninja -j"$(nproc)" -C "$WORK/build-glibc"
+
+      - name: Package and verify Guest EMULATOR.zip
+        run: |
+          set -euo pipefail
+          SO="$(find "$WORK/build-glibc" -type f -name 'libvulkan_panfrost.so' | head -n 1)"
+          ICD="$(find "$WORK/build-glibc" -type f -name 'panfrost_icd*.json' | head -n 1)"
+          test -f "$SO"
+          test -f "$ICD"
+
+          STAGE="$WORK/stage-guest"
+          DIST="$WORK/dist"
+          rm -rf "$STAGE" "$DIST"
+          mkdir -p "$STAGE" "$DIST"
+
+          cp "$SO" "$STAGE/libvulkan_panfrost.so"
+          chmod 0755 "$STAGE/libvulkan_panfrost.so"
+          # Remove build-tree RUNPATH before packaging.
+          patchelf --remove-rpath "$STAGE/libvulkan_panfrost.so"
+
+          echo "=== Guest ELF diagnostics ==="
+          readelf -h "$STAGE/libvulkan_panfrost.so" | head -n 12
+          readelf -l "$STAGE/libvulkan_panfrost.so" | grep -E 'LOAD|Align' || true
+          readelf -d "$STAGE/libvulkan_panfrost.so" | grep -E 'NEEDED|RUNPATH|RPATH' || true
+          ldd_out="$(ldd -r "$STAGE/libvulkan_panfrost.so" 2>&1)"
+          printf '%s\n' "$ldd_out"
+          if printf '%s\n' "$ldd_out" | grep -qE 'not found|undefined symbol'; then
+            echo "ERROR: unresolved library or symbol in $STAGE/libvulkan_panfrost.so" >&2
+            exit 1
+          fi
+          python3 -c 'import ctypes, os, sys; lib = ctypes.CDLL(sys.argv[1], mode=os.RTLD_NOW); assert hasattr(lib, "vk_icdGetInstanceProcAddr"); print("RTLD_NOW OK:", sys.argv[1])' \
+            "$STAGE/libvulkan_panfrost.so"
+
+          ASSET_NAME="Mesa-PanVK-${HOTFIX_TAG}-EMULATOR.zip"
+          python3 - "$STAGE" "$ICD" "$DIST/$ASSET_NAME" "$WORK/upstream/scripts" <<'PY'
+          import datetime as dt
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import sys
+          import zipfile
+
+          stage = pathlib.Path(sys.argv[1])
+          icd_src = pathlib.Path(sys.argv[2])
+          out_zip = pathlib.Path(sys.argv[3])
+          upstream_scripts = sys.argv[4]
+
+          sys.path.insert(0, upstream_scripts)
+          from driver_identity import identity
+
+          so_path = stage / "libvulkan_panfrost.so"
+          so_bytes = so_path.read_bytes()
+          so_sha256 = hashlib.sha256(so_bytes).hexdigest()
+          ident = identity(so_bytes) or {}
+          driver_info = ident.get("driverInfo") or f"Mesa 27.0.0-devel (git-{os.environ['MESA_GIT_SHA1_OVERRIDE']})"
+
+          icd_doc = json.loads(icd_src.read_text(encoding="utf-8"))
+          api_version = icd_doc.get("ICD", {}).get("api_version", "1.4.363")
+          icd_out = {
+              "file_format_version": "1.0.0",
+              "ICD": {
+                  "library_path": "libvulkan_panfrost.so",
+                  "api_version": api_version,
+              },
+          }
+
+          hotfix_tag = os.environ["HOTFIX_TAG"]
+          meta = {
+              "schemaVersion": 1,
+              "name": f"Mesa-PanVK-{hotfix_tag}",
+              "author": "oronix-packages",
+              "packageVersion": hotfix_tag,
+              "vendor": "Mesa",
+              "driverVersion": driver_info,
+              "description": (
+                  f"Oronix PanVK kbase hotfix ({hotfix_tag}, Mesa 27.0.0-devel + upstream PR #66 "
+                  "sync_file FD leak fix) for Linux glibc aarch64."
+              ),
+              "libraryName": "libvulkan_panfrost.so",
+              "abi": "linux-aarch64-glibc",
+              "backend": "panvk-kbase",
+              "kernelInterface": "mali_kbase",
+              "upstreamRepo": os.environ["UPSTREAM_REPO"],
+              "upstreamRef": os.environ["UPSTREAM_RESOLVED"],
+              "mesaCommit": os.environ["MESA_COMMIT"],
+              "trackingPr": 66,
+          }
+
+          provenance = {
+              "schemaVersion": 1,
+              "side": "guest",
+              "abi": "linux-aarch64-glibc",
+              "hotfixTag": hotfix_tag,
+              "baseUpstreamTag": "panvk-kbase-v27.0.0",
+              "upstreamRepo": os.environ["UPSTREAM_REPO"],
+              "upstreamRef": os.environ["UPSTREAM_RESOLVED"],
+              "upstreamPatchCount": int(os.environ["UPSTREAM_PATCH_COUNT"]),
+              "mesaCommit": os.environ["MESA_COMMIT"],
+              "mesaGitSha1Override": os.environ["MESA_GIT_SHA1_OVERRIDE"],
+              "driverInfo": driver_info,
+              "trackingPr": 66,
+              "localPatches": [
+                  {
+                      "path": "patches/panvk/0176-kbase-close-imported-sync-files-mesa27.patch",
+                      "sha256": os.environ["HOTFIX_PATCH_SHA256"],
+                  }
+              ],
+              "soSha256": so_sha256,
+              "builtAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "workflowRun": (
+                  f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
+                  f"/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+              ),
+          }
+
+          files = {
+              "libvulkan_panfrost.so": so_bytes,
+              "panfrost_icd.aarch64.json": (json.dumps(icd_out, indent=2) + "\n").encode("utf-8"),
+              "meta.json": (json.dumps(meta, indent=2) + "\n").encode("utf-8"),
+              "PROVENANCE.json": (json.dumps(provenance, indent=2) + "\n").encode("utf-8"),
+              "SHA256SUMS.txt": f"{so_sha256}  libvulkan_panfrost.so\n".encode("utf-8"),
+          }
+
+          with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+              for fname in sorted(files):
+                  zi = zipfile.ZipInfo(fname, (2026, 1, 1, 0, 0, 0))
+                  zi.compress_type = zipfile.ZIP_DEFLATED
+                  zi.external_attr = (0o755 if fname.endswith(".so") else 0o644) << 16
+                  zf.writestr(zi, files[fname])
+          print(f"Packaged {out_zip} ({out_zip.stat().st_size} bytes)")
+          PY
+
+          python3 scripts/verify_panvk_artifact.py --mode guest "$DIST/$ASSET_NAME"
+          sha256sum "$DIST/$ASSET_NAME"
+          echo "GUEST_DIST=$DIST" >> "$GITHUB_ENV"
+
+      - name: Upload Guest artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: panvk-guest-glibc
+          path: ${{ env.GUEST_DIST }}/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  build-host-android:
+    name: Build Host Android Bionic aarch64 (API 29, 16 KiB)
+    if: ${{ inputs.build_host }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      UPSTREAM_REPO: zenithblue-oss/panvk-kbase-android
+      UPSTREAM_REF: ${{ inputs.upstream_ref }}
+      MESA_COMMIT: ${{ inputs.mesa_commit }}
+      HOTFIX_TAG: ${{ inputs.hotfix_tag }}
+      ANDROID_API: "29"
+    steps:
+      - name: Checkout oronix-packages
+        uses: actions/checkout@v7
+
+      - name: Validate workflow inputs and locate Android NDK
+        run: |
+          set -euo pipefail
+          [[ "$MESA_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR: mesa_commit must be a 40-char lowercase hex SHA" >&2; exit 2; }
+          [[ "$UPSTREAM_REF" =~ ^[0-9A-Za-z._/-]{4,128}$ ]] || { echo "ERROR: invalid upstream_ref" >&2; exit 2; }
+          [[ "$HOTFIX_TAG" =~ ^[0-9A-Za-z._-]{3,80}$ ]] || { echo "ERROR: invalid hotfix_tag" >&2; exit 2; }
+
+          NDK_HOME="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_ROOT:-}}"
+          if [ -z "$NDK_HOME" ] && [ -n "${ANDROID_HOME:-}" ]; then
+            NDK_HOME="$(ls -d "${ANDROID_HOME}/ndk/"* 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          [ -n "$NDK_HOME" ] && [ -d "$NDK_HOME" ] || { echo "ERROR: Android NDK not found" >&2; exit 1; }
+          NDK_BIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          [ -x "$NDK_BIN/aarch64-linux-android${ANDROID_API}-clang" ] || {
+            echo "ERROR: NDK API ${ANDROID_API} clang not found under $NDK_BIN" >&2
+            exit 1
+          }
+          echo "Using NDK: $NDK_HOME"
+          "$NDK_BIN/aarch64-linux-android${ANDROID_API}-clang" --version | head -n 2
+          {
+            echo "NDK_HOME=$NDK_HOME"
+            echo "NDK_BIN=$NDK_BIN"
+          } >> "$GITHUB_ENV"
+
+      - name: Install host codegen and X11 header dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bison \
+            binutils \
+            ca-certificates \
+            clang-18 \
+            flex \
+            git \
+            glslang-tools \
+            libclang-18-dev \
+            libclang-common-18-dev \
+            libclang-cpp18-dev \
+            libclc-18-dev \
+            libdrm-dev \
+            libexpat1-dev \
+            libllvmspirvlib-18-dev \
+            libx11-dev \
+            libx11-xcb-dev \
+            libxcb-dri3-dev \
+            libxcb-present-dev \
+            libxcb-randr0-dev \
+            libxcb-shm0-dev \
+            libxcb-sync-dev \
+            libxcb-xfixes0-dev \
+            libxcb1-dev \
+            libxshmfence-dev \
+            llvm-18-dev \
+            ninja-build \
+            pkg-config \
+            python3-mako \
+            python3-packaging \
+            python3-pip \
+            python3-venv \
+            python3-yaml \
+            spirv-headers \
+            spirv-tools \
+            unzip \
+            zip \
+            zlib1g-dev
+
+          # Mesa 27 requires meson >= 1.7.0 (Ubuntu 24.04 apt ships 1.3.x).
+          python3 -m venv "$RUNNER_TEMP/mesa-venv"
+          "$RUNNER_TEMP/mesa-venv/bin/pip" install --no-cache-dir 'meson>=1.7.0' mako pyyaml packaging
+          echo "$RUNNER_TEMP/mesa-venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/mesa-venv/bin/meson" --version
+          pkg-config --atleast-version=2024.1 SPIRV-Tools
+
+      - name: Fetch Mesa base, upstream patches, and apply PR #66 hotfix
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/panvk-host"
+          rm -rf "$WORK"
+          mkdir -p "$WORK"
+
+          git clone --filter=blob:none --no-checkout --sparse \
+            "https://github.com/${UPSTREAM_REPO}.git" "$WORK/upstream"
+          git -C "$WORK/upstream" sparse-checkout set --no-cone \
+            '/patches/mesa-27/[0-9][0-9][0-9][0-9]-*.patch' \
+            '/meson/' \
+            '/scripts/bootstrap-host-tools.sh' \
+            '/scripts/build-android-deps.sh' \
+            '/scripts/prepare-x11-headers.sh' \
+            '/scripts/driver_identity.py'
+          git -C "$WORK/upstream" fetch --depth=1 origin "$UPSTREAM_REF"
+          git -C "$WORK/upstream" checkout --detach FETCH_HEAD
+          UPSTREAM_RESOLVED="$(git -C "$WORK/upstream" rev-parse HEAD)"
+          echo "Resolved upstream ref: $UPSTREAM_RESOLVED"
+
+          git init "$WORK/mesa"
+          git -C "$WORK/mesa" remote add origin https://gitlab.freedesktop.org/mesa/mesa.git
+          git -C "$WORK/mesa" fetch --depth=1 origin "$MESA_COMMIT"
+          git -C "$WORK/mesa" checkout --detach FETCH_HEAD
+          test "$(git -C "$WORK/mesa" rev-parse HEAD)" = "$MESA_COMMIT"
+
+          mapfile -t mesa27_patches < <(
+            LC_ALL=C find "$WORK/upstream/patches/mesa-27" -maxdepth 1 -type f -name '[0-9][0-9][0-9][0-9]-*.patch' \
+              | LC_ALL=C sort
+          )
+          if [ "${#mesa27_patches[@]}" -eq 0 ]; then
+            echo "ERROR: no upstream patches/mesa-27/*.patch found at $UPSTREAM_RESOLVED" >&2
+            exit 1
+          fi
+          echo "Applying ${#mesa27_patches[@]} upstream Mesa 27 patches..."
+          for p in "${mesa27_patches[@]}"; do
+            echo "  APPLY $(basename "$p")"
+            git -C "$WORK/mesa" apply --check "$p"
+            git -C "$WORK/mesa" apply "$p"
+          done
+
+          HOTFIX_PATCH="$GITHUB_WORKSPACE/patches/panvk/0176-kbase-close-imported-sync-files-mesa27.patch"
+          test -f "$HOTFIX_PATCH"
+          echo "Checking hotfix patch (zero fuzz / zero offset): $HOTFIX_PATCH"
+          VOUT="$(git -C "$WORK/mesa" apply --check --unidiff-zero -v "$HOTFIX_PATCH" 2>&1)"
+          printf '%s\n' "$VOUT"
+          if printf '%s\n' "$VOUT" | grep -qiE 'offset|fuzz'; then
+            echo "ERROR: hotfix patch applied with offset or fuzz; rebase against upstream_ref" >&2
+            exit 1
+          fi
+          git -C "$WORK/mesa" apply "$HOTFIX_PATCH"
+
+          HOTFIX_PATCH_SHA256="$(sha256sum "$HOTFIX_PATCH" | awk '{print $1}')"
+          MESA_GIT_SHA1_OVERRIDE="$(python3 -c 'import hashlib, sys; print(hashlib.sha256("\n".join(sys.argv[1:]).encode()).hexdigest()[:10])' \
+            "$MESA_COMMIT" "$UPSTREAM_RESOLVED" "$HOTFIX_PATCH_SHA256")"
+          {
+            echo "WORK=$WORK"
+            echo "UPSTREAM_RESOLVED=$UPSTREAM_RESOLVED"
+            echo "UPSTREAM_PATCH_COUNT=${#mesa27_patches[@]}"
+            echo "HOTFIX_PATCH_SHA256=$HOTFIX_PATCH_SHA256"
+            echo "MESA_GIT_SHA1_OVERRIDE=$MESA_GIT_SHA1_OVERRIDE"
+          } >> "$GITHUB_ENV"
+          echo "MESA_GIT_SHA1_OVERRIDE=$MESA_GIT_SHA1_OVERRIDE"
+
+      - name: Build x86_64 host codegen tools and Android NDK deps
+        run: |
+          set -euo pipefail
+          cat > "$WORK/host-llvm18.native.ini" <<'EOF'
+          [binaries]
+          c = 'clang-18'
+          cpp = 'clang++-18'
+          llvm-config = '/usr/bin/llvm-config-18'
+          EOF
+
+          # 1. Host codegen tools (matches upstream scripts/bootstrap-host-tools.sh).
+          meson setup "$WORK/host-tools" "$WORK/mesa" \
+            --native-file "$WORK/host-llvm18.native.ini" \
+            -Dbuildtype=release \
+            -Dgallium-drivers= \
+            -Dvulkan-drivers=panfrost \
+            -Dpanfrost-kmds=kbase \
+            -Dplatforms= \
+            -Dglx=disabled -Degl=disabled -Dgbm=disabled \
+            -Dopengl=false -Dgles1=disabled -Dgles2=disabled \
+            -Dmesa-clc=enabled -Dinstall-mesa-clc=true \
+            -Dprecomp-compiler=enabled -Dinstall-precomp-compiler=true \
+            -Dllvm=enabled \
+            -Dzstd=disabled -Dlibunwind=disabled -Dvalgrind=disabled
+
+          ninja -j"$(nproc)" -C "$WORK/host-tools" \
+            src/compiler/clc/mesa_clc \
+            src/compiler/spirv/vtn_bindgen2 \
+            src/panfrost/clc/panfrost_compile
+
+          mkdir -p "$WORK/host-tools/bin"
+          for tool in \
+            src/compiler/clc/mesa_clc \
+            src/compiler/spirv/vtn_bindgen2 \
+            src/panfrost/clc/panfrost_compile; do
+            ln -sf "../$tool" "$WORK/host-tools/bin/$(basename "$tool")"
+          done
+
+          # 2. NDK static libdrm + NDK sysroot zlib.pc (upstream script).
+          sh "$WORK/upstream/scripts/build-android-deps.sh" \
+            --api "$ANDROID_API" \
+            --ndk "$NDK_HOME" \
+            --out "$WORK/android-deps"
+
+          # 3. Header-only X11/XCB pkg-config prefix for runtime-dlopen X11 WSI (upstream script).
+          sh "$WORK/upstream/scripts/prepare-x11-headers.sh" "$WORK/android-deps-x11"
+
+      - name: Cross-compile Host Android libvulkan_panfrost.so (16 KiB PT_LOAD)
+        run: |
+          set -euo pipefail
+          DEPS_PCDIR="$WORK/android-deps/lib/pkgconfig"
+          X11_PCDIR="$WORK/android-deps-x11/lib/pkgconfig"
+
+          # Generate cross file matching upstream meson/android-aarch64.ini + build-android.sh,
+          # with -Wl,-z,max-page-size=16384 in [built-in options] for Android 15-17 16 KiB pages.
+          cat > "$WORK/android-aarch64-api${ANDROID_API}.cross.ini" <<EOF
+          [binaries]
+          c = 'aarch64-linux-android${ANDROID_API}-clang'
+          cpp = 'aarch64-linux-android${ANDROID_API}-clang++'
+          ar = 'llvm-ar'
+          strip = 'llvm-strip'
+          pkg-config = 'pkg-config'
+
+          [host_machine]
+          system = 'android'
+          cpu_family = 'aarch64'
+          cpu = 'aarch64'
+          endian = 'little'
+
+          [properties]
+          pkg_config_libdir = ['${DEPS_PCDIR}', '${X11_PCDIR}']
+
+          [built-in options]
+          c_link_args = ['-Wl,-z,max-page-size=16384']
+          cpp_link_args = ['-static-libstdc++', '-Wl,-z,max-page-size=16384']
+          EOF
+
+          PATH="$WORK/host-tools/bin:$NDK_BIN:$PATH" \
+          PKG_CONFIG_PATH="$DEPS_PCDIR:${PKG_CONFIG_PATH:-}" \
+          meson setup "$WORK/build-android" "$WORK/mesa" \
+            --cross-file "$WORK/android-aarch64-api${ANDROID_API}.cross.ini" \
+            -Dbuildtype=release \
+            -Dplatforms=android,x11 \
+            -Dandroid-stub=true \
+            -Dandroid-strict=false \
+            -Dgallium-drivers= \
+            -Dvulkan-drivers=panfrost \
+            -Dpanfrost-kmds=kbase \
+            -Dmesa-clc=system \
+            -Dprecomp-compiler=system \
+            -Dllvm=disabled \
+            -Dspirv-tools=disabled \
+            -Dxlib-lease=disabled \
+            -Degl=disabled -Dgles1=disabled -Dgles2=disabled -Dopengl=false \
+            -Dglx=disabled -Dgbm=disabled -Dlibunwind=disabled -Dzstd=disabled \
+            -Dvalgrind=disabled
+
+          PATH="$WORK/host-tools/bin:$NDK_BIN:$PATH" \
+          ninja -j"$(nproc)" -C "$WORK/build-android"
+
+      - name: Strip, package, and verify Host adrenotools.zip
+        run: |
+          set -euo pipefail
+          SO="$(find "$WORK/build-android" -type f -name 'libvulkan_panfrost.so' | head -n 1)"
+          test -f "$SO"
+
+          STAGE="$WORK/stage-host"
+          DIST="$WORK/dist"
+          rm -rf "$STAGE" "$DIST"
+          mkdir -p "$STAGE" "$DIST"
+
+          cp "$SO" "$STAGE/libvulkan_panfrost.so"
+          "$NDK_BIN/llvm-strip" "$STAGE/libvulkan_panfrost.so"
+          chmod 0644 "$STAGE/libvulkan_panfrost.so"
+
+          echo "=== Host Android ELF diagnostics ==="
+          readelf -h "$STAGE/libvulkan_panfrost.so" | head -n 12
+          readelf -l "$STAGE/libvulkan_panfrost.so" | grep -E 'LOAD|Align' || true
+          readelf -d "$STAGE/libvulkan_panfrost.so" | grep -E 'NEEDED|RUNPATH|RPATH' || true
+
+          ASSET_NAME="Mesa-PanVK-Android-${HOTFIX_TAG}-adrenotools.zip"
+          python3 - "$STAGE" "$DIST/$ASSET_NAME" "$WORK/upstream/scripts" <<'PY'
+          import datetime as dt
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import sys
+          import zipfile
+
+          stage = pathlib.Path(sys.argv[1])
+          out_zip = pathlib.Path(sys.argv[2])
+          upstream_scripts = sys.argv[3]
+
+          sys.path.insert(0, upstream_scripts)
+          from driver_identity import identity
+
+          so_path = stage / "libvulkan_panfrost.so"
+          so_bytes = so_path.read_bytes()
+          so_sha256 = hashlib.sha256(so_bytes).hexdigest()
+          ident = identity(so_bytes) or {}
+          driver_info = ident.get("driverInfo") or f"Mesa 27.0.0-devel (git-{os.environ['MESA_GIT_SHA1_OVERRIDE']})"
+
+          hotfix_tag = os.environ["HOTFIX_TAG"]
+          meta = {
+              "schemaVersion": 1,
+              "name": f"Mesa-PanVK-{hotfix_tag}",
+              "description": (
+                  f"{driver_info}: Oronix PanVK kbase hotfix ({hotfix_tag}, upstream PR #66 "
+                  "sync_file FD leak fix, API 29, 16 KiB aligned) adrenotools package."
+              ),
+              "author": "oronix-packages",
+              "packageVersion": hotfix_tag,
+              "vendor": "Mesa",
+              "driverVersion": driver_info,
+              "minApi": int(os.environ["ANDROID_API"]),
+              "libraryName": "libvulkan_panfrost.so",
+          }
+
+          provenance = {
+              "schemaVersion": 1,
+              "side": "host",
+              "abi": "android-arm64-v8a",
+              "androidApi": int(os.environ["ANDROID_API"]),
+              "ptLoadAlignmentMinBytes": 16384,
+              "hotfixTag": hotfix_tag,
+              "baseUpstreamTag": "panvk-kbase-v27.0.0",
+              "upstreamRepo": os.environ["UPSTREAM_REPO"],
+              "upstreamRef": os.environ["UPSTREAM_RESOLVED"],
+              "upstreamPatchCount": int(os.environ["UPSTREAM_PATCH_COUNT"]),
+              "mesaCommit": os.environ["MESA_COMMIT"],
+              "mesaGitSha1Override": os.environ["MESA_GIT_SHA1_OVERRIDE"],
+              "driverInfo": driver_info,
+              "trackingPr": 66,
+              "localPatches": [
+                  {
+                      "path": "patches/panvk/0176-kbase-close-imported-sync-files-mesa27.patch",
+                      "sha256": os.environ["HOTFIX_PATCH_SHA256"],
+                  }
+              ],
+              "soSha256": so_sha256,
+              "builtAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "workflowRun": (
+                  f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
+                  f"/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+              ),
+          }
+
+          files = {
+              "libvulkan_panfrost.so": so_bytes,
+              "meta.json": (json.dumps(meta, indent=2) + "\n").encode("utf-8"),
+              "PROVENANCE.json": (json.dumps(provenance, indent=2) + "\n").encode("utf-8"),
+              "SHA256SUMS.txt": f"{so_sha256}  libvulkan_panfrost.so\n".encode("utf-8"),
+          }
+
+          with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+              for fname in sorted(files):
+                  zi = zipfile.ZipInfo(fname, (2026, 1, 1, 0, 0, 0))
+                  zi.compress_type = zipfile.ZIP_DEFLATED
+                  zi.external_attr = 0o644 << 16
+                  zf.writestr(zi, files[fname])
+          print(f"Packaged {out_zip} ({out_zip.stat().st_size} bytes)")
+          PY
+
+          python3 scripts/verify_panvk_artifact.py --mode host "$DIST/$ASSET_NAME"
+          sha256sum "$DIST/$ASSET_NAME"
+          echo "HOST_DIST=$DIST" >> "$GITHUB_ENV"
+
+      - name: Upload Host artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: panvk-host-android
+          path: ${{ env.HOST_DIST }}/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-release:
+    name: Verify, summarize, and publish GitHub Release
+    needs: [build-guest-glibc, build-host-android]
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.build-guest-glibc.result != 'failure' &&
+        needs.build-host-android.result != 'failure' &&
+        (needs.build-guest-glibc.result == 'success' || needs.build-host-android.result == 'success')
+      }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      UPSTREAM_REPO: zenithblue-oss/panvk-kbase-android
+      UPSTREAM_REF: ${{ inputs.upstream_ref }}
+      MESA_COMMIT: ${{ inputs.mesa_commit }}
+      HOTFIX_TAG: ${{ inputs.hotfix_tag }}
+      BUILD_GUEST: ${{ inputs.build_guest }}
+      BUILD_HOST: ${{ inputs.build_host }}
+      PUBLISH_RELEASE: ${{ inputs.publish_release }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout oronix-packages
+        uses: actions/checkout@v7
+
+      - name: Download built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Re-verify artifacts, compute checksums, and render panvk-hotfix.json
+        run: |
+          set -euo pipefail
+          [[ "$HOTFIX_TAG" =~ ^[0-9A-Za-z._-]{3,80}$ ]] || { echo "ERROR: invalid hotfix_tag" >&2; exit 2; }
+
+          OUT_DIR="$RUNNER_TEMP/release-out"
+          rm -rf "$OUT_DIR"
+          mkdir -p "$OUT_DIR"
+
+          GUEST_ZIP="release-artifacts/Mesa-PanVK-${HOTFIX_TAG}-EMULATOR.zip"
+          HOST_ZIP="release-artifacts/Mesa-PanVK-Android-${HOTFIX_TAG}-adrenotools.zip"
+
+          if [ "$BUILD_GUEST" = "true" ]; then
+            test -f "$GUEST_ZIP"
+            python3 scripts/verify_panvk_artifact.py --mode guest "$GUEST_ZIP"
+            cp "$GUEST_ZIP" "$OUT_DIR/"
+          fi
+          if [ "$BUILD_HOST" = "true" ]; then
+            test -f "$HOST_ZIP"
+            python3 scripts/verify_panvk_artifact.py --mode host "$HOST_ZIP"
+            cp "$HOST_ZIP" "$OUT_DIR/"
+          fi
+
+          python3 - "$OUT_DIR" <<'PY'
+          import datetime as dt
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import sys
+
+          out_dir = pathlib.Path(sys.argv[1])
+          hotfix_tag = os.environ["HOTFIX_TAG"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          today = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+
+          sides = {}
+          sha_lines = []
+
+          mapping = [
+              ("host", f"Mesa-PanVK-Android-{hotfix_tag}-adrenotools.zip"),
+              ("guest", f"Mesa-PanVK-{hotfix_tag}-EMULATOR.zip"),
+          ]
+          for side, filename in mapping:
+              path = out_dir / filename
+              if not path.is_file():
+                  continue
+              h = hashlib.sha256()
+              with path.open("rb") as fp:
+                  for chunk in iter(lambda: fp.read(65536), b""):
+                      h.update(chunk)
+              digest = h.hexdigest()
+              size = path.stat().st_size
+              sha_lines.append(f"{digest}  {filename}")
+              sides[side] = {
+                  "name": filename,
+                  "url": f"https://github.com/{repo}/releases/download/{hotfix_tag}/{filename}",
+                  "sha256": digest,
+                  "size": size,
+              }
+
+          if not sides:
+              raise SystemExit("ERROR: no artifacts found to publish")
+
+          (out_dir / "SHA256SUMS.txt").write_text("\n".join(sha_lines) + "\n", encoding="utf-8")
+
+          hotfix_manifest = {
+              "active": True,
+              "upstreamRepo": os.environ["UPSTREAM_REPO"],
+              "trackingPr": 66,
+              "baseUpstreamTag": "panvk-kbase-v27.0.0",
+              "hotfixTag": hotfix_tag,
+              "date": today,
+              "sides": sides,
+          }
+          hotfix_json = json.dumps(hotfix_manifest, indent=2) + "\n"
+          (out_dir / "panvk-hotfix.json").write_text(hotfix_json, encoding="utf-8")
+
+          notes = [
+              f"## PanVK kbase Hotfix `{hotfix_tag}`",
+              "",
+              "- **Mesa base:** `" + os.environ["MESA_COMMIT"] + "` (`27.0.0-devel`)",
+              "- **Upstream repo:** `" + os.environ["UPSTREAM_REPO"] + "` @ `" + os.environ["UPSTREAM_REF"] + "` (`patches/mesa-27/0001..0039`)",
+              "- **Local hotfix patch:** `patches/panvk/0176-kbase-close-imported-sync-files-mesa27.patch` (upstream PR #66 `kbase_cpu_sync` `sync_file` FD leak fix)",
+              "- **Verification:** Passed `scripts/verify_panvk_artifact.py` (ELF64 AArch64, 16 KiB `PT_LOAD` on Android host, libc ABI separation, exported `vk_icdGetInstanceProcAddr`, `.rodata` PR #66 & `PANVK_KBASE_DRI3` markers, zero leftover `dup() failed: %m`).",
+              "",
+              "### Checksums (`SHA256SUMS.txt`)",
+              "```text",
+              *sha_lines,
+              "```",
+              "",
+              "### `drivers/panvk-hotfix.json` snippet",
+              "```json",
+              hotfix_json.rstrip("\n"),
+              "```",
+              "",
+          ]
+          notes_text = "\n".join(notes)
+          (out_dir / "RELEASE_NOTES.md").write_text(notes_text, encoding="utf-8")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as sf:
+                  sf.write(notes_text)
+          print(notes_text)
+          PY
+
+          echo "RELEASE_OUT=$OUT_DIR" >> "$GITHUB_ENV"
+
+      - name: Create or update GitHub Release
+        if: ${{ inputs.publish_release }}
+        run: |
+          set -euo pipefail
+          ASSETS=()
+          for f in \
+            "$RELEASE_OUT/Mesa-PanVK-Android-${HOTFIX_TAG}-adrenotools.zip" \
+            "$RELEASE_OUT/Mesa-PanVK-${HOTFIX_TAG}-EMULATOR.zip" \
+            "$RELEASE_OUT/SHA256SUMS.txt" \
+            "$RELEASE_OUT/panvk-hotfix.json"; do
+            if [ -f "$f" ]; then
+              ASSETS+=("$f")
+            fi
+          done
+
+          if gh release view "$HOTFIX_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Updating existing release $HOTFIX_TAG..."
+            gh release upload "$HOTFIX_TAG" --repo "$GITHUB_REPOSITORY" "${ASSETS[@]}" --clobber
+            gh release edit "$HOTFIX_TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "Mesa PanVK Hotfix ${HOTFIX_TAG}" \
+              --notes-file "$RELEASE_OUT/RELEASE_NOTES.md"
+          else
+            echo "Creating new release $HOTFIX_TAG..."
+            gh release create "$HOTFIX_TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "Mesa PanVK Hotfix ${HOTFIX_TAG}" \
+              --notes-file "$RELEASE_OUT/RELEASE_NOTES.md" \
+              "${ASSETS[@]}"
+          fi
