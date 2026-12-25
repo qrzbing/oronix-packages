@@ -85,5 +85,9 @@
     "paseo",
     "paseo-desktop"
   ],
-  "appEnvDefaults": {}
+  "appEnvDefaults": {
+    "mscore": {
+      "MU_QT_QPA_PLATFORM": "wayland;xcb"
+    }
+  }
 }

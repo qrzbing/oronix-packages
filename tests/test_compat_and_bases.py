@@ -35,7 +35,7 @@ class TestCompatAppRecipes(unittest.TestCase):
         self.assertEqual(data["schemaVersion"], 1)
         self.assertEqual(set(data["recipes"].keys()), set(ccf.VALID_RECIPE_KEYS))
         self.assertEqual(data["paseoApps"], ["paseo", "paseo-desktop"])
-        self.assertEqual(data["appEnvDefaults"], {})
+        self.assertEqual(data["appEnvDefaults"], {"mscore": {"MU_QT_QPA_PLATFORM": "wayland;xcb"}})
         # VS Code family is a subset of Electron apps.
         self.assertTrue(set(data["recipes"]["vscode"]).issubset(set(data["recipes"]["electron"])))
 
