@@ -63,6 +63,23 @@
       "tags": ["doctor", "diagnostics", "gpu", "wayland", "oronix"]
     },
     {
+      "sourceId": "oronix-packages",
+      "attr": "wm-niri",
+      "pname": "oronix-wm-niri",
+      "name": {
+        "en": "Niri Desktop (oronix-wm-niri)",
+        "zh-CN": "Niri 桌面 (oronix-wm-niri)"
+      },
+      "description": {
+        "en": "Official Niri-inspired horizontal scrolling Linux desktop workbench for Oronix with touch gestures, spring animations, and zero-copy compositing.",
+        "zh-CN": "Oronix 官方 Niri 风格横向卷轴桌面工作台，支持触控手势、弹簧动画与零拷贝硬件合成，安装后在应用列表点击即可启动。"
+      },
+      "categories": ["recommended", "tools", "oronix"],
+      "unfree": false,
+      "systems": ["aarch64-linux", "x86_64-linux"],
+      "tags": ["desktop", "wm", "niri", "window-manager", "wayland", "oronix"]
+    },
+    {
       "sourceId": "nixos-unstable",
       "attr": "kitty",
       "pname": "kitty",
@@ -904,13 +921,30 @@
         "zh-CN": "桌面入门套件预设"
       },
       "description": {
-        "en": "Lightweight all-FOSS beginner bundle: Kitty, PDF Arranger, GNOME Text Editor, zenity native Linux file dialogs, fastfetch, htop, vulkan-tools, and Oronix Doctor.",
-        "zh-CN": "轻量全开源入门套件包：Kitty、PDF Arranger、GNOME 文本编辑器、zenity 原生 Linux 文件对话框、fastfetch、htop、vulkan-tools 与 Oronix 系统体检。"
+        "en": "Lightweight all-FOSS beginner bundle: Niri Desktop, Kitty, PDF Arranger, GNOME Text Editor, zenity native Linux file dialogs, fastfetch, htop, vulkan-tools, and Oronix Doctor.",
+        "zh-CN": "轻量全开源入门套件包：Niri 桌面、Kitty、PDF Arranger、GNOME 文本编辑器、zenity 原生 Linux 文件对话框、fastfetch、htop、vulkan-tools 与 Oronix 系统体检。"
       },
       "categories": ["oronix"],
       "unfree": false,
       "systems": ["aarch64-linux", "x86_64-linux"],
-      "tags": ["preset", "starter", "bundle", "oronix"]
+      "tags": ["preset", "starter", "desktop", "niri", "bundle", "oronix"]
+    },
+    {
+      "sourceId": "oronix-packages",
+      "attr": "preset-niri",
+      "pname": "oronix-preset-niri",
+      "name": {
+        "en": "Niri Desktop Preset",
+        "zh-CN": "Niri 卷轴桌面预设"
+      },
+      "description": {
+        "en": "Minimal horizontal scrolling desktop bundle: Niri Desktop (oronix-wm-niri), Foot Wayland terminal, zenity native file dialogs, and wl-clipboard.",
+        "zh-CN": "轻量横向卷轴桌面套件包：Niri 桌面（oronix-wm-niri）、Foot 原生 Wayland 终端、zenity 文件对话框与 wl-clipboard。"
+      },
+      "categories": ["oronix"],
+      "unfree": false,
+      "systems": ["aarch64-linux", "x86_64-linux"],
+      "tags": ["preset", "desktop", "niri", "wm", "oronix"]
     },
     {
       "sourceId": "oronix-packages",

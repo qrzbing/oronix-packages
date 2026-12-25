@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Niri Desktop
+Name[zh_CN]=Niri 桌面
+Comment=Niri-inspired horizontal scrolling desktop workbench for Oronix
+Comment[zh_CN]=Oronix Niri 风格横向卷轴桌面工作台
+Exec=oronix-wm-niri
+Icon=oronix-wm-niri
+Categories=System;Utility;
+Terminal=false
+X-Oronix-Desktop-WM=true

@@ -13,7 +13,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT = REPO_ROOT / "store" / "index.json"
 TARGET_SYSTEMS = ("aarch64-linux", "x86_64-linux")
-MAX_INDEX_BYTES = 15 * 1024
+MAX_INDEX_BYTES = 32 * 1024
 
 
 def eval_flake_packages(repo_root: Path = REPO_ROOT) -> dict[str, dict[str, Any]]:

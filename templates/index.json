@@ -10,8 +10,8 @@
         "zh-CN": "桌面入门套件"
       },
       "description": {
-        "en": "Lightweight all-FOSS starter bundle with Kitty GPU terminal, PDF Arranger, GNOME Text Editor, zenity native Linux file dialogs, htop/fastfetch, Oronix Doctor diagnostics, and a one-tap vkcube Vulkan test.",
-        "zh-CN": "轻量全开源入门套件，预装 Kitty GPU 终端、PDF Arranger、GNOME 文本编辑器、zenity 原生 Linux 文件对话框、htop/fastfetch、Oronix 系统体检与一键 vkcube Vulkan 3D 测试。"
+        "en": "Lightweight all-FOSS starter bundle with Niri Desktop (oronix-wm-niri), Kitty GPU terminal, PDF Arranger, GNOME Text Editor, zenity native Linux file dialogs, htop/fastfetch, Oronix Doctor diagnostics, and a one-tap vkcube Vulkan test.",
+        "zh-CN": "轻量全开源入门套件，预装 Niri 桌面（oronix-wm-niri）、Kitty GPU 终端、PDF Arranger、GNOME 文本编辑器、zenity 原生 Linux 文件对话框、htop/fastfetch、Oronix 系统体检与一键 vkcube Vulkan 3D 测试。"
       },
       "suggestedName": "Starter",
       "sizeTier": "light",
@@ -50,6 +50,36 @@
           "terminal": false
         }
       ]
+    },
+    {
+      "id": "niri-desktop",
+      "baseProfile": "desktop",
+      "name": {
+        "en": "Niri Desktop Workbench",
+        "zh-CN": "Niri 卷轴桌面工作台"
+      },
+      "description": {
+        "en": "Minimal horizontal scrolling Linux desktop workbench with Niri Desktop (oronix-wm-niri), Foot Wayland terminal, zenity native Linux file dialogs, wl-clipboard, and Zink GPU acceleration.",
+        "zh-CN": "轻量横向卷轴 Linux 桌面工作台，预装 Niri 桌面（oronix-wm-niri）、Foot 原生 Wayland 终端、zenity 文件对话框与 wl-clipboard，默认开启 Zink GPU 加速。"
+      },
+      "suggestedName": "Niri Desktop",
+      "sizeTier": "light",
+      "systems": [
+        "aarch64-linux",
+        "x86_64-linux"
+      ],
+      "flakeAttr": "preset-niri",
+      "packages": [
+        {
+          "sourceId": "oronix-packages",
+          "attr": "preset-niri"
+        }
+      ],
+      "instance": {
+        "zink": true
+      },
+      "appOverrides": {},
+      "customApps": []
     },
     {
       "id": "kde-desktop",

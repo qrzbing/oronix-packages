@@ -72,12 +72,20 @@ class TestLiveStoreAndTemplatesCatalogs(unittest.TestCase):
         templates = json.loads((REPO_ROOT / "templates" / "index.json").read_text(encoding="utf-8"))
         self.assertEqual(templates["schemaVersion"], 1)
         presets = templates["presets"]
-        self.assertGreaterEqual(len(presets), 9)
+        self.assertGreaterEqual(len(presets), 10)
         self.assertEqual(presets[0]["id"], "starter-desktop")
         self.assertEqual(presets[0]["baseProfile"], "desktop")
         self.assertEqual(presets[0]["flakeAttr"], "preset-starter")
         self.assertEqual(presets[0]["sizeTier"], "light")
         by_id = {p["id"]: p for p in presets}
+        self.assertIn("niri-desktop", by_id)
+        niri_preset = by_id["niri-desktop"]
+        self.assertEqual(niri_preset["baseProfile"], "desktop")
+        self.assertEqual(niri_preset["sizeTier"], "light")
+        self.assertEqual(niri_preset["flakeAttr"], "preset-niri")
+        self.assertEqual(niri_preset["suggestedName"], "Niri Desktop")
+        self.assertEqual(niri_preset["packages"], [{"sourceId": "oronix-packages", "attr": "preset-niri"}])
+        self.assertEqual(niri_preset["instance"], {"zink": True})
         self.assertIn("cli-workspace", by_id)
         cli_preset = by_id["cli-workspace"]
         self.assertEqual(cli_preset["baseProfile"], "cli")
@@ -104,6 +112,24 @@ class TestLiveStoreAndTemplatesCatalogs(unittest.TestCase):
         self.assertEqual(data["packages.x86_64-linux.doctor"]["pname"], "oronix-doctor")
         self.assertEqual(
             data["packages.aarch64-linux.doctor"]["meta"]["platforms"],
+            ["aarch64-linux", "x86_64-linux"],
+        )
+        self.assertIn("packages.aarch64-linux.wm-niri", data)
+        self.assertIn("packages.x86_64-linux.wm-niri", data)
+        self.assertEqual(data["packages.aarch64-linux.wm-niri"]["pname"], "oronix-wm-niri")
+        self.assertEqual(data["packages.x86_64-linux.wm-niri"]["pname"], "oronix-wm-niri")
+        self.assertEqual(
+            data["packages.aarch64-linux.wm-niri"]["meta"]["platforms"],
+            ["aarch64-linux", "x86_64-linux"],
+        )
+        self.assertIn("packages.aarch64-linux.preset-niri", data)
+        self.assertIn("packages.x86_64-linux.preset-niri", data)
+        self.assertEqual(
+            data["packages.aarch64-linux.preset-niri"]["pname"],
+            "oronix-preset-niri",
+        )
+        self.assertEqual(
+            data["packages.aarch64-linux.preset-niri"]["meta"]["platforms"],
             ["aarch64-linux", "x86_64-linux"],
         )
         self.assertIn("packages.aarch64-linux.preset-starter", data)
@@ -148,6 +174,7 @@ class TestLiveStoreAndTemplatesCatalogs(unittest.TestCase):
             ("oronix-packages", "doctor"),
         )
         self.assertIn("doctor", recommended_attrs)
+        self.assertIn("wm-niri", recommended_attrs)
         self.assertIn("kitty", recommended_attrs)
         self.assertIn("wpsoffice-365", recommended_attrs)
         self.assertIn("libreoffice", recommended_attrs)
@@ -159,6 +186,17 @@ class TestLiveStoreAndTemplatesCatalogs(unittest.TestCase):
         self.assertFalse(doctor_item["unfree"])
         self.assertEqual(doctor_item["systems"], ["aarch64-linux", "x86_64-linux"])
         self.assertIn("oronix", doctor_item["categories"])
+        wm_item = by_key[("oronix-packages", "wm-niri")]
+        self.assertEqual(wm_item["pname"], "oronix-wm-niri")
+        self.assertFalse(wm_item["unfree"])
+        self.assertEqual(wm_item["systems"], ["aarch64-linux", "x86_64-linux"])
+        self.assertIn("oronix", wm_item["categories"])
+        self.assertIn("recommended", wm_item["categories"])
+        preset_niri_item = by_key[("oronix-packages", "preset-niri")]
+        self.assertEqual(preset_niri_item["pname"], "oronix-preset-niri")
+        self.assertFalse(preset_niri_item["unfree"])
+        self.assertEqual(preset_niri_item["systems"], ["aarch64-linux", "x86_64-linux"])
+        self.assertIn("oronix", preset_niri_item["categories"])
         self.assertTrue(by_key[("qrzbing-nur-packages", "wpsoffice-365")]["unfree"])
         self.assertTrue(by_key[("nixos-unstable", "obsidian")]["unfree"])
         self.assertEqual(by_key[("oronix-packages", "preset-box64-wine")]["systems"], ["aarch64-linux"])

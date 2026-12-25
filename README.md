@@ -24,9 +24,12 @@ Oronix 官方外部 Nix Flake 与静态元数据目录仓库，提供零编译�
 | Attribute | Description / 说明 |
 | --- | --- |
 | `fonts-conf` | Oronix fontconfig XML (Android font filtering, Office metric fallbacks, Latin + CJK SC priority) |
+| `doctor` | `oronix-doctor` zero-compile system diagnostics, GPU & compatibility probes, and local WebUI |
 | `gpu-tools` | `oronix-gpu-info` Vulkan & Wayland EGL inspection script + `oronix-gpu-smoke` 7-step GPU smoke check (`--report`) |
 | `ai-tools` | `oronix-ai-devices` & `oronix-llama-webui` local Vulkan AI helper scripts |
-| `preset-starter` | `kitty`, `fastfetch`, `htop`, `pdfarranger`, `gnome-text-editor`, `zenity`, `vulkan-tools` |
+| `wm-niri` | `oronix-wm-niri` minimal Niri-inspired horizontal scrolling external desktop WM (`oronix-wm-v1`, `X-Oronix-Desktop-WM=true`) |
+| `preset-starter` | `kitty`, `fastfetch`, `htop`, `pdfarranger`, `gnome-text-editor`, `zenity`, `vulkan-tools`, `doctor`, `wm-niri` |
+| `preset-niri` | Minimal horizontal scrolling desktop workbench (`wm-niri`, `foot`, `zenity`, `wl-clipboard`) |
 | `preset-kde` | Dolphin, `kdialog`, `kde-cli-tools`, `shared-mime-info`, `kio-extras`, `breeze-icons` |
 | `preset-gpu-benchmark` | `vkmark`, `glmark2`, `mesa-demos`, `vulkan-tools`, `gpu-tools` |
 | `preset-creative` | `blender`, `krita`, `breeze-icons` |
@@ -116,7 +119,7 @@ oronix-steam-arm64 stop
 
 ## Binary Cache / 二进制缓存
 
-Lightweight Oronix derivations (`fonts-conf`, `gpu-tools`, `ai-tools`, `box64-wine`, `steam-arm64`, `turnip-*`, `panvk-*`, `opengl-driver-panvk-*`) are built on `aarch64-linux` CI (with `readelf -d` + `ldd -r` + `ctypes.CDLL(..., os.RTLD_NOW)` dynamic-linking verification for PanVK) and published to **`honkai.cachix.org`**:
+Lightweight Oronix derivations (`fonts-conf`, `doctor`, `gpu-tools`, `ai-tools`, `wm-niri`, `box64-wine`, `steam-arm64`, `turnip-*`, `panvk-*`, `opengl-driver-panvk-*`) are built on `aarch64-linux` CI (with `readelf -d` + `ldd -r` + `ctypes.CDLL(..., os.RTLD_NOW)` dynamic-linking verification for PanVK) and published to **`honkai.cachix.org`**:
 
 ```ini
 extra-substituters = https://honkai.cachix.org

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#172033"/>
+      <stop offset="100%" stop-color="#0B101A"/>
+    </linearGradient>
+    <linearGradient id="focusCard" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#273B63"/>
+      <stop offset="100%" stop-color="#192742"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="100%" stop-color="#818CF8"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded desktop canvas -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)"/>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" fill="none" stroke="#334155" stroke-opacity="0.55" stroke-width="1.5"/>
+
+  <!-- Top bar -->
+  <rect x="14" y="16" width="100" height="14" rx="7" fill="#1E293B" fill-opacity="0.9"/>
+  <circle cx="23" cy="23" r="3.5" fill="#60A5FA"/>
+  <rect x="44" y="20" width="26" height="6" rx="3" fill="url(#accent)"/>
+  <rect x="74" y="20" width="14" height="6" rx="3" fill="#475569"/>
+  <circle cx="105" cy="23" r="3" fill="#64748B"/>
+
+  <!-- Left peeking scrolling column -->
+  <rect x="10" y="38" width="18" height="72" rx="8" fill="#1E293B" fill-opacity="0.72"/>
+  <rect x="10.75" y="38.75" width="16.5" height="70.5" rx="7.25" fill="none" stroke="#475569" stroke-opacity="0.4" stroke-width="1.5"/>
+
+  <!-- Center focused column -->
+  <rect x="34" y="38" width="60" height="72" rx="11" fill="url(#focusCard)"/>
+  <rect x="35" y="39" width="58" height="70" rx="10" fill="none" stroke="url(#accent)" stroke-width="2.5"/>
+  <rect x="44" y="50" width="28" height="6" rx="3" fill="#93C5FD" fill-opacity="0.85"/>
+  <rect x="44" y="62" width="40" height="5" rx="2.5" fill="#CBD5E1" fill-opacity="0.35"/>
+  <rect x="44" y="72" width="32" height="5" rx="2.5" fill="#CBD5E1" fill-opacity="0.25"/>
+  <rect x="44" y="88" width="40" height="12" rx="5" fill="#0F172A" fill-opacity="0.5"/>
+
+  <!-- Right peeking scrolling column -->
+  <rect x="100" y="38" width="18" height="72" rx="8" fill="#1E293B" fill-opacity="0.72"/>
+  <rect x="100.75" y="38.75" width="16.5" height="70.5" rx="7.25" fill="none" stroke="#475569" stroke-opacity="0.4" stroke-width="1.5"/>
+</svg>

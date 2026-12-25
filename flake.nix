@@ -23,6 +23,7 @@
           doctor = import ./pkgs/doctor { inherit pkgs lib; };
           gpu-tools = import ./pkgs/gpu-tools.nix { inherit pkgs lib; };
           ai-tools = import ./pkgs/ai-tools.nix { inherit pkgs lib; };
+          wm-niri = import ./pkgs/wm-niri { inherit pkgs lib; };
 
           arm64Packages = lib.optionalAttrs (system == "aarch64-linux") (
             let
@@ -51,6 +52,7 @@
               doctor
               gpu-tools
               ai-tools
+              wm-niri
               ;
             box64-wine = arm64Packages.box64-wine or null;
             steam-arm64 = arm64Packages.steam-arm64 or null;
@@ -62,6 +64,7 @@
             doctor
             gpu-tools
             ai-tools
+            wm-niri
             ;
         }
         // arm64Packages
@@ -97,6 +100,26 @@
           doctor = ps.doctor;
           gpu-tools = ps.gpu-tools;
           ai-tools = ps.ai-tools;
+          wm-niri = ps.wm-niri;
+          wm-niri-check =
+            pkgs.runCommand "oronix-wm-niri-check" { } ''
+              set -euo pipefail
+              test -x "${ps.wm-niri}/bin/oronix-wm-niri"
+
+              desktop="${ps.wm-niri}/share/applications/oronix-wm-niri.desktop"
+              test -f "$desktop"
+              grep -qx 'Type=Application' "$desktop"
+              grep -qx 'Exec=oronix-wm-niri' "$desktop"
+              grep -qx 'Icon=oronix-wm-niri' "$desktop"
+              grep -qx 'Terminal=false' "$desktop"
+              grep -qx 'X-Oronix-Desktop-WM=true' "$desktop"
+
+              svg="${ps.wm-niri}/share/icons/hicolor/scalable/apps/oronix-wm-niri.svg"
+              test -f "$svg"
+              grep -q '<svg' "$svg"
+
+              touch "$out"
+            '';
           doctor-check =
             pkgs.runCommand "oronix-doctor-check" { } ''
               set -euo pipefail

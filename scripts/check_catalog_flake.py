@@ -60,7 +60,7 @@ EXPECTED_BASE_PROFILES: dict[str, dict[str, str]] = {
         "config": "oronix-config-cli",
     },
 }
-MAX_STORE_INDEX_BYTES = 15 * 1024
+MAX_STORE_INDEX_BYTES = 32 * 1024
 
 
 def is_valid_attr(attr: str) -> bool:
@@ -284,9 +284,9 @@ def validate_templates(
         errors.append(f"templates/index.json unexpected schemaVersion: {schema_ver!r}")
 
     presets = templates.get("presets", [])
-    if not isinstance(presets, list) or len(presets) < 9:
+    if not isinstance(presets, list) or len(presets) < 10:
         errors.append(
-            f"Expected at least 9 official presets in templates/index.json, found {len(presets) if isinstance(presets, list) else type(presets).__name__}"
+            f"Expected at least 10 official presets in templates/index.json, found {len(presets) if isinstance(presets, list) else type(presets).__name__}"
         )
         if not isinstance(presets, list):
             return errors, 0

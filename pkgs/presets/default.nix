@@ -5,6 +5,7 @@
   doctor,
   gpu-tools,
   ai-tools,
+  wm-niri,
   box64-wine ? null,
   steam-arm64 ? null,
 }:
@@ -28,9 +29,25 @@ in
       zenity
       vulkan-tools
       doctor
+      wm-niri
     ];
     meta = {
-      description = "Oronix Starter Desktop preset (Kitty, PDF Arranger, GNOME Text Editor, zenity, fastfetch, htop, vulkan-tools, oronix-doctor)";
+      description = "Oronix Starter Desktop preset (Kitty, PDF Arranger, GNOME Text Editor, zenity, fastfetch, htop, vulkan-tools, oronix-doctor, oronix-wm-niri)";
+      platforms = commonPlatforms;
+    };
+  };
+
+  preset-niri = pkgs.buildEnv {
+    name = "oronix-preset-niri";
+    ignoreCollisions = true;
+    paths = with pkgs; [
+      wm-niri
+      foot
+      zenity
+      wl-clipboard
+    ];
+    meta = {
+      description = "Oronix Niri Desktop preset (oronix-wm-niri horizontal scrolling WM, Foot terminal, zenity, wl-clipboard)";
       platforms = commonPlatforms;
     };
   };
