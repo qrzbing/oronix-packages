@@ -839,7 +839,7 @@ jobs:
           repo = os.environ["GITHUB_REPOSITORY"]
           today = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
 
-          sides = {}
+          sides = {"host": None, "guest": None}
           sha_lines = []
 
           mapping = [
@@ -864,20 +864,29 @@ jobs:
                   "size": size,
               }
 
-          if not sides:
+          if sides["host"] is None and sides["guest"] is None:
               raise SystemExit("ERROR: no artifacts found to publish")
 
           (out_dir / "SHA256SUMS.txt").write_text("\n".join(sha_lines) + "\n", encoding="utf-8")
 
           hotfix_manifest = {
+              "schemaVersion": 1,
               "active": True,
+              "reason": (
+                  "Fix sync_file FD leak in kbase_cpu_sync_wait_one (upstream PR #66) "
+                  "and restore Linux glibc build for Mesa 27"
+              ),
               "upstreamRepo": os.environ["UPSTREAM_REPO"],
               "trackingPr": 66,
               "baseUpstreamTag": "panvk-kbase-v27.0.0",
               "hotfixTag": hotfix_tag,
               "date": today,
+              "variant": "PanVK-Universal",
               "sides": sides,
           }
+          sys.path.insert(0, "scripts")
+          from update_drivers import validate_panvk_hotfix
+          validate_panvk_hotfix(hotfix_manifest, expected_upstream_repo=os.environ["UPSTREAM_REPO"])
           hotfix_json = json.dumps(hotfix_manifest, indent=2) + "\n"
           (out_dir / "panvk-hotfix.json").write_text(hotfix_json, encoding="utf-8")
 
