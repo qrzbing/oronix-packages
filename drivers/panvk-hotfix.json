@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "active": false,
+  "active": true,
   "reason": "Fix sync_file FD leak in kbase_cpu_sync_wait_one (upstream PR #66) and restore Linux glibc build for Mesa 27",
   "upstreamRepo": "zenithblue-oss/panvk-kbase-android",
   "trackingPr": 66,
@@ -9,7 +9,17 @@
   "date": "2026-12-25",
   "variant": "PanVK-Universal",
   "sides": {
-    "host": null,
-    "guest": null
+    "host": {
+      "name": "Mesa-PanVK-Android-panvk-kbase-v27.0.0-oronix.1-adrenotools.zip",
+      "url": "https://github.com/qrzbing/oronix-packages/releases/download/panvk-kbase-v27.0.0-oronix.1/Mesa-PanVK-Android-panvk-kbase-v27.0.0-oronix.1-adrenotools.zip",
+      "sha256": "d2f12664858a36fbb9dd850e3fb75aa6e1d0e3ab6486f22700b0d7df7066da54",
+      "size": 10057288
+    },
+    "guest": {
+      "name": "Mesa-PanVK-panvk-kbase-v27.0.0-oronix.1-EMULATOR.zip",
+      "url": "https://github.com/qrzbing/oronix-packages/releases/download/panvk-kbase-v27.0.0-oronix.1/Mesa-PanVK-panvk-kbase-v27.0.0-oronix.1-EMULATOR.zip",
+      "sha256": "b6fe04484d3f00fc21a8fa55b1ccf155186124de2272879f394c4a63f90e9e10",
+      "size": 10530625
+    }
   }
 }

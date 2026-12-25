@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "catalogRevision": 2,
   "upstreamRepo": "The412Banner/Banners-Turnip",
-  "generatedAt": "2026-12-24T09:11:44Z",
+  "generatedAt": "2026-12-25T01:56:38Z",
   "variants": {
     "Standard": {
       "slug": "standard",
@@ -281,122 +281,416 @@
   },
   "latest": {
     "Standard": {
-      "tag": "v27.0.0-20261224-r2",
-      "date": "2026-12-24",
+      "tag": "v27.0.0-20261225",
+      "date": "2026-12-25",
       "slug": "standard",
       "flakeAttr": "turnip-standard",
       "openglDriverAttr": "opengl-driver-turnip-standard",
       "host": {
-        "name": "Turnip-v27.0.0-20261224-r2.zip",
-        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r2/Turnip-v27.0.0-20261224-r2.zip",
-        "sha256": "26f0c0c22892a819bf0a0ae4b752c22ab9087412ebc71d92c2a6f37a277d92b8",
-        "size": 2643129,
-        "tag": "v27.0.0-20261224-r2",
-        "date": "2026-12-24"
+        "name": "Turnip-v27.0.0-20261225.zip",
+        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225.zip",
+        "sha256": "f0d8b52aa65a4a7017e13743ca514bd579ec47fb3738b254e90ce5ec9f2d9b0f",
+        "size": 2642258,
+        "tag": "v27.0.0-20261225",
+        "date": "2026-12-25"
       },
       "guest": {
-        "name": "Turnip-v27.0.0-20261224-r2-Linux.zip",
-        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r2/Turnip-v27.0.0-20261224-r2-Linux.zip",
-        "sha256": "d3d0bbf9118fe986151d543e9efc0354a3c16edda441f2bf48de79fec4b52674",
-        "size": 3221744,
-        "tag": "v27.0.0-20261224-r2",
-        "date": "2026-12-24"
+        "name": "Turnip-v27.0.0-20261225-Linux.zip",
+        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-Linux.zip",
+        "sha256": "fa05c21d8fb07845654ce9c8eebd56c8997c2508734aa402593e3961a28938e2",
+        "size": 3221681,
+        "tag": "v27.0.0-20261225",
+        "date": "2026-12-25"
       }
     },
     "A8xx": {
-      "tag": "v27.0.0-20261224-r2",
-      "date": "2026-12-24",
+      "tag": "v27.0.0-20261225",
+      "date": "2026-12-25",
       "slug": "a8xx",
       "flakeAttr": "turnip-a8xx",
       "openglDriverAttr": "opengl-driver-turnip-a8xx",
       "host": {
-        "name": "Turnip-v27.0.0-20261224-r2-A8xx.zip",
-        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r2/Turnip-v27.0.0-20261224-r2-A8xx.zip",
-        "sha256": "643fbcd977bb806c9d4bd8433f362c304ba80b3537b65507a64b3fdbec9faf83",
-        "size": 2699829,
-        "tag": "v27.0.0-20261224-r2",
-        "date": "2026-12-24"
+        "name": "Turnip-v27.0.0-20261225-A8xx.zip",
+        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-A8xx.zip",
+        "sha256": "760be535b0537e49459b019ff45cd923c6d723dddc5f1cfddda0644bae26401a",
+        "size": 2699861,
+        "tag": "v27.0.0-20261225",
+        "date": "2026-12-25"
       },
       "guest": {
-        "name": "Turnip-v27.0.0-20261224-r2-A8xx-Linux.zip",
-        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r2/Turnip-v27.0.0-20261224-r2-A8xx-Linux.zip",
-        "sha256": "b36a4e5254745ed13cde89b886446c781bc622fa455b21e4a865ed0aad0d3db0",
+        "name": "Turnip-v27.0.0-20261225-A8xx-Linux.zip",
+        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-A8xx-Linux.zip",
+        "sha256": "406a853abe0f6f39b2b64661610ac51f611b74dd61a36ea7b0ed0c30c0776c7e",
         "size": 3308617,
-        "tag": "v27.0.0-20261224-r2",
-        "date": "2026-12-24"
+        "tag": "v27.0.0-20261225",
+        "date": "2026-12-25"
       }
     },
     "Banners-AIO": {
-      "tag": "v27.0.0-20261224-r2",
-      "date": "2026-12-24",
+      "tag": "v27.0.0-20261225",
+      "date": "2026-12-25",
       "slug": "banners-aio",
       "flakeAttr": "turnip-banners-aio",
       "openglDriverAttr": "opengl-driver-turnip-banners-aio",
       "host": {
-        "name": "Turnip-v27.0.0-20261224-r2-Banners-AIO.zip",
-        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r2/Turnip-v27.0.0-20261224-r2-Banners-AIO.zip",
-        "sha256": "905e56d9e67b31fc08427756622a3fdfecd48be889243c4561bf748055a9a7e5",
-        "size": 2713854,
-        "tag": "v27.0.0-20261224-r2",
-        "date": "2026-12-24"
+        "name": "Turnip-v27.0.0-20261225-Banners-AIO.zip",
+        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-Banners-AIO.zip",
+        "sha256": "137b0deb34bec78d328e824ef3dad29794916a07ed6cf96d652f94cee0467a53",
+        "size": 2713948,
+        "tag": "v27.0.0-20261225",
+        "date": "2026-12-25"
       },
       "guest": {
-        "name": "Turnip-v27.0.0-20261224-r2-Banners-AIO-Linux.zip",
-        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r2/Turnip-v27.0.0-20261224-r2-Banners-AIO-Linux.zip",
-        "sha256": "ca63691b75db35959f8b8e2040600b719c279102e2cdc05237e02fe0cbd1ec1d",
+        "name": "Turnip-v27.0.0-20261225-Banners-AIO-Linux.zip",
+        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-Banners-AIO-Linux.zip",
+        "sha256": "93251039bde16540750d14a960352a19985b8bb37519c2f7db296b0c13c1ad2c",
         "size": 3326573,
-        "tag": "v27.0.0-20261224-r2",
-        "date": "2026-12-24"
+        "tag": "v27.0.0-20261225",
+        "date": "2026-12-25"
       }
     },
     "8G2-OneUI": {
-      "tag": "v27.0.0-20261224-r2",
-      "date": "2026-12-24",
+      "tag": "v27.0.0-20261225",
+      "date": "2026-12-25",
       "slug": "8g2-oneui",
       "flakeAttr": "turnip-8g2-oneui",
       "openglDriverAttr": "opengl-driver-turnip-8g2-oneui",
       "host": {
-        "name": "Turnip-v27.0.0-20261224-r2-8G2-OneUI.zip",
-        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r2/Turnip-v27.0.0-20261224-r2-8G2-OneUI.zip",
-        "sha256": "09476454a523ad2a88d3de9991dd13dabffdd280732a478866e1613a4c4290d2",
-        "size": 2643256,
-        "tag": "v27.0.0-20261224-r2",
-        "date": "2026-12-24"
+        "name": "Turnip-v27.0.0-20261225-8G2-OneUI.zip",
+        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-8G2-OneUI.zip",
+        "sha256": "f76c529ab3b5a33f9f46802f6c2bff6be76b7002b17bc9adfdf351fb3ee40b21",
+        "size": 2642388,
+        "tag": "v27.0.0-20261225",
+        "date": "2026-12-25"
       },
       "guest": {
-        "name": "Turnip-v27.0.0-20261224-r2-8G2-OneUI-Linux.zip",
-        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r2/Turnip-v27.0.0-20261224-r2-8G2-OneUI-Linux.zip",
-        "sha256": "b7c48385dbdf8d8be51c90c68bda867137d16127f05c0f32a0d7ef82c9c2f25a",
-        "size": 3221817,
-        "tag": "v27.0.0-20261224-r2",
-        "date": "2026-12-24"
+        "name": "Turnip-v27.0.0-20261225-8G2-OneUI-Linux.zip",
+        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-8G2-OneUI-Linux.zip",
+        "sha256": "7cd8d830b452a2a78cc97f0258d0c7a0289794dd384d468a143049a7f167fb31",
+        "size": 3221822,
+        "tag": "v27.0.0-20261225",
+        "date": "2026-12-25"
       }
     },
     "710-720-Test": {
-      "tag": "v27.0.0-20261224-r2",
-      "date": "2026-12-24",
+      "tag": "v27.0.0-20261225",
+      "date": "2026-12-25",
       "slug": "710-720-test",
       "flakeAttr": "turnip-710-720-test",
       "openglDriverAttr": "opengl-driver-turnip-710-720-test",
       "host": {
-        "name": "Turnip-v27.0.0-20261224-r2-710-720-Test.zip",
-        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r2/Turnip-v27.0.0-20261224-r2-710-720-Test.zip",
-        "sha256": "8b39c80fe7fa3ce9bec52cc40f6be86fda896c460b0286828d86b7bc54a46b7a",
-        "size": 2643249,
-        "tag": "v27.0.0-20261224-r2",
-        "date": "2026-12-24"
+        "name": "Turnip-v27.0.0-20261225-710-720-Test.zip",
+        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-710-720-Test.zip",
+        "sha256": "789af8c4fe940521bc1eabade858563976be448b345568918e6bdb9e79f6ee55",
+        "size": 2642638,
+        "tag": "v27.0.0-20261225",
+        "date": "2026-12-25"
       },
       "guest": {
-        "name": "Turnip-v27.0.0-20261224-r2-710-720-Test-Linux.zip",
-        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r2/Turnip-v27.0.0-20261224-r2-710-720-Test-Linux.zip",
-        "sha256": "656319a8a174fa7a5513ea2d4cc90860c923d30177238be7597a59de43697643",
-        "size": 3221910,
-        "tag": "v27.0.0-20261224-r2",
-        "date": "2026-12-24"
+        "name": "Turnip-v27.0.0-20261225-710-720-Test-Linux.zip",
+        "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-710-720-Test-Linux.zip",
+        "sha256": "2f4f10993df075b8860f8399f30407ff38444707fa8978359b6bfaa6e555ad55",
+        "size": 3221976,
+        "tag": "v27.0.0-20261225",
+        "date": "2026-12-25"
       }
     }
   },
   "releases": [
+    {
+      "tag": "v27.0.0-20261225",
+      "date": "2026-12-25",
+      "host": [
+        {
+          "variant": "Standard",
+          "slug": "standard",
+          "name": "Turnip-v27.0.0-20261225.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225.zip",
+          "sha256": "f0d8b52aa65a4a7017e13743ca514bd579ec47fb3738b254e90ce5ec9f2d9b0f",
+          "size": 2642258
+        },
+        {
+          "variant": "A8xx",
+          "slug": "a8xx",
+          "name": "Turnip-v27.0.0-20261225-A8xx.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-A8xx.zip",
+          "sha256": "760be535b0537e49459b019ff45cd923c6d723dddc5f1cfddda0644bae26401a",
+          "size": 2699861
+        },
+        {
+          "variant": "Banners-AIO",
+          "slug": "banners-aio",
+          "name": "Turnip-v27.0.0-20261225-Banners-AIO.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-Banners-AIO.zip",
+          "sha256": "137b0deb34bec78d328e824ef3dad29794916a07ed6cf96d652f94cee0467a53",
+          "size": 2713948
+        },
+        {
+          "variant": "8G2-OneUI",
+          "slug": "8g2-oneui",
+          "name": "Turnip-v27.0.0-20261225-8G2-OneUI.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-8G2-OneUI.zip",
+          "sha256": "f76c529ab3b5a33f9f46802f6c2bff6be76b7002b17bc9adfdf351fb3ee40b21",
+          "size": 2642388
+        },
+        {
+          "variant": "710-720-Test",
+          "slug": "710-720-test",
+          "name": "Turnip-v27.0.0-20261225-710-720-Test.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-710-720-Test.zip",
+          "sha256": "789af8c4fe940521bc1eabade858563976be448b345568918e6bdb9e79f6ee55",
+          "size": 2642638
+        }
+      ],
+      "guest": [
+        {
+          "variant": "Standard",
+          "slug": "standard",
+          "name": "Turnip-v27.0.0-20261225-Linux.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-Linux.zip",
+          "sha256": "fa05c21d8fb07845654ce9c8eebd56c8997c2508734aa402593e3961a28938e2",
+          "size": 3221681,
+          "flakeAttr": "turnip-standard",
+          "openglDriverAttr": "opengl-driver-turnip-standard"
+        },
+        {
+          "variant": "A8xx",
+          "slug": "a8xx",
+          "name": "Turnip-v27.0.0-20261225-A8xx-Linux.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-A8xx-Linux.zip",
+          "sha256": "406a853abe0f6f39b2b64661610ac51f611b74dd61a36ea7b0ed0c30c0776c7e",
+          "size": 3308617,
+          "flakeAttr": "turnip-a8xx",
+          "openglDriverAttr": "opengl-driver-turnip-a8xx"
+        },
+        {
+          "variant": "Banners-AIO",
+          "slug": "banners-aio",
+          "name": "Turnip-v27.0.0-20261225-Banners-AIO-Linux.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-Banners-AIO-Linux.zip",
+          "sha256": "93251039bde16540750d14a960352a19985b8bb37519c2f7db296b0c13c1ad2c",
+          "size": 3326573,
+          "flakeAttr": "turnip-banners-aio",
+          "openglDriverAttr": "opengl-driver-turnip-banners-aio"
+        },
+        {
+          "variant": "8G2-OneUI",
+          "slug": "8g2-oneui",
+          "name": "Turnip-v27.0.0-20261225-8G2-OneUI-Linux.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-8G2-OneUI-Linux.zip",
+          "sha256": "7cd8d830b452a2a78cc97f0258d0c7a0289794dd384d468a143049a7f167fb31",
+          "size": 3221822,
+          "flakeAttr": "turnip-8g2-oneui",
+          "openglDriverAttr": "opengl-driver-turnip-8g2-oneui"
+        },
+        {
+          "variant": "710-720-Test",
+          "slug": "710-720-test",
+          "name": "Turnip-v27.0.0-20261225-710-720-Test-Linux.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261225/Turnip-v27.0.0-20261225-710-720-Test-Linux.zip",
+          "sha256": "2f4f10993df075b8860f8399f30407ff38444707fa8978359b6bfaa6e555ad55",
+          "size": 3221976,
+          "flakeAttr": "turnip-710-720-test",
+          "openglDriverAttr": "opengl-driver-turnip-710-720-test"
+        }
+      ]
+    },
+    {
+      "tag": "v27.0.0-20261224-r4",
+      "date": "2026-12-24",
+      "host": [
+        {
+          "variant": "Standard",
+          "slug": "standard",
+          "name": "Turnip-v27.0.0-20261224-r4.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r4/Turnip-v27.0.0-20261224-r4.zip",
+          "sha256": "ac3f38d1c3c5b697b6ee3146ff2e4351b196c6971e3f8c56082faef4a208638d",
+          "size": 2642850
+        },
+        {
+          "variant": "A8xx",
+          "slug": "a8xx",
+          "name": "Turnip-v27.0.0-20261224-r4-A8xx.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r4/Turnip-v27.0.0-20261224-r4-A8xx.zip",
+          "sha256": "ecd198b635a35fedc1a1ad22ea788a601412228154efb70eba57fde3786bbd56",
+          "size": 2699868
+        },
+        {
+          "variant": "Banners-AIO",
+          "slug": "banners-aio",
+          "name": "Turnip-v27.0.0-20261224-r4-Banners-AIO.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r4/Turnip-v27.0.0-20261224-r4-Banners-AIO.zip",
+          "sha256": "03c812e1e9da5ccf0ad14f5e6454a92909079c9a9da56e79f8f51717b6688beb",
+          "size": 2713928
+        },
+        {
+          "variant": "8G2-OneUI",
+          "slug": "8g2-oneui",
+          "name": "Turnip-v27.0.0-20261224-r4-8G2-OneUI.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r4/Turnip-v27.0.0-20261224-r4-8G2-OneUI.zip",
+          "sha256": "1260127574d44d5c7fa0ef624c59f3db28561d1e051bce37c5e34d5bffa9f64f",
+          "size": 2642977
+        },
+        {
+          "variant": "710-720-Test",
+          "slug": "710-720-test",
+          "name": "Turnip-v27.0.0-20261224-r4-710-720-Test.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r4/Turnip-v27.0.0-20261224-r4-710-720-Test.zip",
+          "sha256": "d7969dd30b0c60afc8218c9757e5d3732753ed1a1471935e2a94536d5a1919ef",
+          "size": 2642603
+        }
+      ],
+      "guest": [
+        {
+          "variant": "Standard",
+          "slug": "standard",
+          "name": "Turnip-v27.0.0-20261224-r4-Linux.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r4/Turnip-v27.0.0-20261224-r4-Linux.zip",
+          "sha256": "7dcef3abf0159e50fc6dd5fe436146e1d1ea324701ca68e52fa1761b462a43e8",
+          "size": 3221741,
+          "flakeAttr": "turnip-standard",
+          "openglDriverAttr": "opengl-driver-turnip-standard"
+        },
+        {
+          "variant": "A8xx",
+          "slug": "a8xx",
+          "name": "Turnip-v27.0.0-20261224-r4-A8xx-Linux.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r4/Turnip-v27.0.0-20261224-r4-A8xx-Linux.zip",
+          "sha256": "62eedc953f6297134f39e573d424ca43e64afa6d472f4d2ec80f733b7e857f07",
+          "size": 3308610,
+          "flakeAttr": "turnip-a8xx",
+          "openglDriverAttr": "opengl-driver-turnip-a8xx"
+        },
+        {
+          "variant": "Banners-AIO",
+          "slug": "banners-aio",
+          "name": "Turnip-v27.0.0-20261224-r4-Banners-AIO-Linux.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r4/Turnip-v27.0.0-20261224-r4-Banners-AIO-Linux.zip",
+          "sha256": "dddbef8a292cdad4895298077b250c56315c25c30d4b5e9cccb5630f97ff0d2a",
+          "size": 3326577,
+          "flakeAttr": "turnip-banners-aio",
+          "openglDriverAttr": "opengl-driver-turnip-banners-aio"
+        },
+        {
+          "variant": "8G2-OneUI",
+          "slug": "8g2-oneui",
+          "name": "Turnip-v27.0.0-20261224-r4-8G2-OneUI-Linux.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r4/Turnip-v27.0.0-20261224-r4-8G2-OneUI-Linux.zip",
+          "sha256": "510ded2facc749d94b6c60f111f95698f5c07b332274054c5c22088896d9948c",
+          "size": 3221813,
+          "flakeAttr": "turnip-8g2-oneui",
+          "openglDriverAttr": "opengl-driver-turnip-8g2-oneui"
+        },
+        {
+          "variant": "710-720-Test",
+          "slug": "710-720-test",
+          "name": "Turnip-v27.0.0-20261224-r4-710-720-Test-Linux.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r4/Turnip-v27.0.0-20261224-r4-710-720-Test-Linux.zip",
+          "sha256": "824fdb6dca382b747fc3bf6cc4f8645000f12112edf501dfb7310984211f1608",
+          "size": 3221911,
+          "flakeAttr": "turnip-710-720-test",
+          "openglDriverAttr": "opengl-driver-turnip-710-720-test"
+        }
+      ]
+    },
+    {
+      "tag": "v27.0.0-20261224-r3",
+      "date": "2026-12-24",
+      "host": [
+        {
+          "variant": "Standard",
+          "slug": "standard",
+          "name": "Turnip-v27.0.0-20261224-r3.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r3/Turnip-v27.0.0-20261224-r3.zip",
+          "sha256": "2bc781cccb791ff148fa963d8bebc1df3ccd819ffca05b566399ad34b2fac20e",
+          "size": 2642220
+        },
+        {
+          "variant": "A8xx",
+          "slug": "a8xx",
+          "name": "Turnip-v27.0.0-20261224-r3-A8xx.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r3/Turnip-v27.0.0-20261224-r3-A8xx.zip",
+          "sha256": "6ccbdaa9cd49312d7827cdf3832fc49499bdbb26a552d768c46b805de8ad9033",
+          "size": 2699880
+        },
+        {
+          "variant": "Banners-AIO",
+          "slug": "banners-aio",
+          "name": "Turnip-v27.0.0-20261224-r3-Banners-AIO.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r3/Turnip-v27.0.0-20261224-r3-Banners-AIO.zip",
+          "sha256": "f739c5de7fce5bb84ded86d4997b78275a3debe938e1a149629e6fb89f66d7a5",
+          "size": 2713592
+        },
+        {
+          "variant": "8G2-OneUI",
+          "slug": "8g2-oneui",
+          "name": "Turnip-v27.0.0-20261224-r3-8G2-OneUI.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r3/Turnip-v27.0.0-20261224-r3-8G2-OneUI.zip",
+          "sha256": "bf05e2cfe0a169baf6ca785f630dcc8fb9829dbedb0d46d34f24da5ee304b371",
+          "size": 2642349
+        },
+        {
+          "variant": "710-720-Test",
+          "slug": "710-720-test",
+          "name": "Turnip-v27.0.0-20261224-r3-710-720-Test.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r3/Turnip-v27.0.0-20261224-r3-710-720-Test.zip",
+          "sha256": "86aa2fbae4449ccc3d07b1b149bbc91876dba3d8061c19d2104ade7758639503",
+          "size": 2642363
+        }
+      ],
+      "guest": [
+        {
+          "variant": "Standard",
+          "slug": "standard",
+          "name": "Turnip-v27.0.0-20261224-r3-Linux.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r3/Turnip-v27.0.0-20261224-r3-Linux.zip",
+          "sha256": "6949a8ff41e3b1b6c753014f810757e245d944d53b96b05e87663d6b6747b9dd",
+          "size": 3221686,
+          "flakeAttr": "turnip-standard",
+          "openglDriverAttr": "opengl-driver-turnip-standard"
+        },
+        {
+          "variant": "A8xx",
+          "slug": "a8xx",
+          "name": "Turnip-v27.0.0-20261224-r3-A8xx-Linux.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r3/Turnip-v27.0.0-20261224-r3-A8xx-Linux.zip",
+          "sha256": "0768a81caf3a106f9265057c85a33ef0aed29d11b2331d7ea434168e84aa5846",
+          "size": 3308605,
+          "flakeAttr": "turnip-a8xx",
+          "openglDriverAttr": "opengl-driver-turnip-a8xx"
+        },
+        {
+          "variant": "Banners-AIO",
+          "slug": "banners-aio",
+          "name": "Turnip-v27.0.0-20261224-r3-Banners-AIO-Linux.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r3/Turnip-v27.0.0-20261224-r3-Banners-AIO-Linux.zip",
+          "sha256": "65f40ff14253ee86b14b128d1807da5586eed747d4a90271934bb0acc5d910a1",
+          "size": 3326577,
+          "flakeAttr": "turnip-banners-aio",
+          "openglDriverAttr": "opengl-driver-turnip-banners-aio"
+        },
+        {
+          "variant": "8G2-OneUI",
+          "slug": "8g2-oneui",
+          "name": "Turnip-v27.0.0-20261224-r3-8G2-OneUI-Linux.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r3/Turnip-v27.0.0-20261224-r3-8G2-OneUI-Linux.zip",
+          "sha256": "649eeb0dba08bc3ce5bd7e09cf758b0293c95a45bd7748664ebfe017e0152104",
+          "size": 3221825,
+          "flakeAttr": "turnip-8g2-oneui",
+          "openglDriverAttr": "opengl-driver-turnip-8g2-oneui"
+        },
+        {
+          "variant": "710-720-Test",
+          "slug": "710-720-test",
+          "name": "Turnip-v27.0.0-20261224-r3-710-720-Test-Linux.zip",
+          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261224-r3/Turnip-v27.0.0-20261224-r3-710-720-Test-Linux.zip",
+          "sha256": "e01470840288873aada27fd233b0fd8dff2fbb5f00bb6939120548235e41afc9",
+          "size": 3221972,
+          "flakeAttr": "turnip-710-720-test",
+          "openglDriverAttr": "opengl-driver-turnip-710-720-test"
+        }
+      ]
+    },
     {
       "tag": "v27.0.0-20261224-r2",
       "date": "2026-12-24",
@@ -1082,246 +1376,6 @@
           "openglDriverAttr": "opengl-driver-turnip-710-720-test"
         }
       ]
-    },
-    {
-      "tag": "v27.0.0-20261222-r4",
-      "date": "2026-12-22",
-      "host": [
-        {
-          "variant": "Standard",
-          "slug": "standard",
-          "name": "Turnip-v27.0.0-20261222-r4.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r4/Turnip-v27.0.0-20261222-r4.zip",
-          "sha256": "5422bb5499c5300ff811495b7ea862d08a84093ccb9cdb28efba99ef857b1138",
-          "size": 2642746
-        },
-        {
-          "variant": "8G2-OneUI",
-          "slug": "8g2-oneui",
-          "name": "Turnip-v27.0.0-20261222-r4-8G2-OneUI.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r4/Turnip-v27.0.0-20261222-r4-8G2-OneUI.zip",
-          "sha256": "62d374e6e319214999aade2e3f28e9daa04f8db1a7ffe634dfc4222e9daba727",
-          "size": 2642878
-        },
-        {
-          "variant": "710-720-Test",
-          "slug": "710-720-test",
-          "name": "Turnip-v27.0.0-20261222-r4-710-720-Test.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r4/Turnip-v27.0.0-20261222-r4-710-720-Test.zip",
-          "sha256": "67026ea50014f776b72912c3b21499df34ad272a294d098ef6be7adadce86520",
-          "size": 2642776
-        }
-      ],
-      "guest": [
-        {
-          "variant": "Standard",
-          "slug": "standard",
-          "name": "Turnip-v27.0.0-20261222-r4-Linux.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r4/Turnip-v27.0.0-20261222-r4-Linux.zip",
-          "sha256": "a400e26112d88612138d7bf34964997b50b1984498d1ee670aef0b3293a86974",
-          "size": 3220114,
-          "flakeAttr": "turnip-standard",
-          "openglDriverAttr": "opengl-driver-turnip-standard"
-        },
-        {
-          "variant": "8G2-OneUI",
-          "slug": "8g2-oneui",
-          "name": "Turnip-v27.0.0-20261222-r4-8G2-OneUI-Linux.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r4/Turnip-v27.0.0-20261222-r4-8G2-OneUI-Linux.zip",
-          "sha256": "ed3a32d4b6dc6145788aafb3755ee30b04cd58a93a8555ff097140e185ea07b7",
-          "size": 3220247,
-          "flakeAttr": "turnip-8g2-oneui",
-          "openglDriverAttr": "opengl-driver-turnip-8g2-oneui"
-        },
-        {
-          "variant": "710-720-Test",
-          "slug": "710-720-test",
-          "name": "Turnip-v27.0.0-20261222-r4-710-720-Test-Linux.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r4/Turnip-v27.0.0-20261222-r4-710-720-Test-Linux.zip",
-          "sha256": "52eca7519322fb0e993a0a4610a91bf8f8be00adb463a677cfb2d1c79ead7268",
-          "size": 3220351,
-          "flakeAttr": "turnip-710-720-test",
-          "openglDriverAttr": "opengl-driver-turnip-710-720-test"
-        }
-      ]
-    },
-    {
-      "tag": "v27.0.0-20261222-r3",
-      "date": "2026-12-22",
-      "host": [
-        {
-          "variant": "Standard",
-          "slug": "standard",
-          "name": "Turnip-v27.0.0-20261222-r3.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r3/Turnip-v27.0.0-20261222-r3.zip",
-          "sha256": "784e2572bdeb7fb13bfa3329b9b1e239216fbc18acc733e9af8de29d1f98ee7d",
-          "size": 2641996
-        },
-        {
-          "variant": "A8xx",
-          "slug": "a8xx",
-          "name": "Turnip-v27.0.0-20261222-r3-A8xx.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r3/Turnip-v27.0.0-20261222-r3-A8xx.zip",
-          "sha256": "b659b615142ebf61691bea6c246b180ecfd0d0da188cad106ace3749e5f9210c",
-          "size": 2699666
-        },
-        {
-          "variant": "Banners-AIO",
-          "slug": "banners-aio",
-          "name": "Turnip-v27.0.0-20261222-r3-Banners-AIO.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r3/Turnip-v27.0.0-20261222-r3-Banners-AIO.zip",
-          "sha256": "c6b4b7f4302e394695b91920b5f0f6220791ac06208f83aedcb6b6b784934dfa",
-          "size": 2713224
-        },
-        {
-          "variant": "8G2-OneUI",
-          "slug": "8g2-oneui",
-          "name": "Turnip-v27.0.0-20261222-r3-8G2-OneUI.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r3/Turnip-v27.0.0-20261222-r3-8G2-OneUI.zip",
-          "sha256": "6ec4998e319d9338f1b3eaf0aaf29477632a692107eaea75b06aff5ff023f619",
-          "size": 2642127
-        },
-        {
-          "variant": "710-720-Test",
-          "slug": "710-720-test",
-          "name": "Turnip-v27.0.0-20261222-r3-710-720-Test.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r3/Turnip-v27.0.0-20261222-r3-710-720-Test.zip",
-          "sha256": "593b356e455c806789357d83ffdd5c25fbf3d06340434d907dfa06e6069ffc83",
-          "size": 2642066
-        }
-      ],
-      "guest": [
-        {
-          "variant": "Standard",
-          "slug": "standard",
-          "name": "Turnip-v27.0.0-20261222-r3-Linux.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r3/Turnip-v27.0.0-20261222-r3-Linux.zip",
-          "sha256": "b858c45ff97336ddf61cbabdb048dedc45a7e392398c3a65e62415e10e4540ee",
-          "size": 3221232,
-          "flakeAttr": "turnip-standard",
-          "openglDriverAttr": "opengl-driver-turnip-standard"
-        },
-        {
-          "variant": "A8xx",
-          "slug": "a8xx",
-          "name": "Turnip-v27.0.0-20261222-r3-A8xx-Linux.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r3/Turnip-v27.0.0-20261222-r3-A8xx-Linux.zip",
-          "sha256": "503072e740818ba00970dfee2bf7acae8d6d67f736120ebd6711c84baca6384c",
-          "size": 3305904,
-          "flakeAttr": "turnip-a8xx",
-          "openglDriverAttr": "opengl-driver-turnip-a8xx"
-        },
-        {
-          "variant": "Banners-AIO",
-          "slug": "banners-aio",
-          "name": "Turnip-v27.0.0-20261222-r3-Banners-AIO-Linux.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r3/Turnip-v27.0.0-20261222-r3-Banners-AIO-Linux.zip",
-          "sha256": "238a9be5af4af77c4e4314187f4eb0ae9646f77923a85691c1ba41abd62e4967",
-          "size": 3322976,
-          "flakeAttr": "turnip-banners-aio",
-          "openglDriverAttr": "opengl-driver-turnip-banners-aio"
-        },
-        {
-          "variant": "8G2-OneUI",
-          "slug": "8g2-oneui",
-          "name": "Turnip-v27.0.0-20261222-r3-8G2-OneUI-Linux.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r3/Turnip-v27.0.0-20261222-r3-8G2-OneUI-Linux.zip",
-          "sha256": "8fb73a51f68f995e5679fa4310b0feeff26f574d8976fcbd8b0814c693328477",
-          "size": 3221358,
-          "flakeAttr": "turnip-8g2-oneui",
-          "openglDriverAttr": "opengl-driver-turnip-8g2-oneui"
-        },
-        {
-          "variant": "710-720-Test",
-          "slug": "710-720-test",
-          "name": "Turnip-v27.0.0-20261222-r3-710-720-Test-Linux.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r3/Turnip-v27.0.0-20261222-r3-710-720-Test-Linux.zip",
-          "sha256": "6f5e51a43cd66df48d63e48ffe29b40b721859290fadaa8a3c13745c5e89dbfd",
-          "size": 3221307,
-          "flakeAttr": "turnip-710-720-test",
-          "openglDriverAttr": "opengl-driver-turnip-710-720-test"
-        }
-      ]
-    },
-    {
-      "tag": "v27.0.0-20261222-r2",
-      "date": "2026-12-22",
-      "host": [
-        {
-          "variant": "Standard",
-          "slug": "standard",
-          "name": "Turnip-v27.0.0-20261222-r2.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r2/Turnip-v27.0.0-20261222-r2.zip",
-          "sha256": "cda015afc049fc324a27814884e9d67e986688bfb82b80f92d184194e9d284a2",
-          "size": 2641781
-        },
-        {
-          "variant": "A8xx",
-          "slug": "a8xx",
-          "name": "Turnip-v27.0.0-20261222-r2-A8xx.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r2/Turnip-v27.0.0-20261222-r2-A8xx.zip",
-          "sha256": "cc3bf81dfc47842168398b0f27b3fa36df74019dfb7b8506814a583722064f2f",
-          "size": 2699680
-        },
-        {
-          "variant": "8G2-OneUI",
-          "slug": "8g2-oneui",
-          "name": "Turnip-v27.0.0-20261222-r2-8G2-OneUI.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r2/Turnip-v27.0.0-20261222-r2-8G2-OneUI.zip",
-          "sha256": "6da24d1383aef8b240805055cd8e3f3d0b77fed9453ccba6c7d8b650164a5109",
-          "size": 2641911
-        },
-        {
-          "variant": "710-720-Test",
-          "slug": "710-720-test",
-          "name": "Turnip-v27.0.0-20261222-r2-710-720-Test.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r2/Turnip-v27.0.0-20261222-r2-710-720-Test.zip",
-          "sha256": "a97971b7b13d4c629bc5e1c2371664a897ed809135b44441ee2ae3c585456a17",
-          "size": 2641938
-        }
-      ],
-      "guest": [
-        {
-          "variant": "Standard",
-          "slug": "standard",
-          "name": "Turnip-v27.0.0-20261222-r2-Linux.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r2/Turnip-v27.0.0-20261222-r2-Linux.zip",
-          "sha256": "b1dab5c6509300368ea486f161b8743a22064bf411827078f3bfb118b7a8bcf1",
-          "size": 3223475,
-          "flakeAttr": "turnip-standard",
-          "openglDriverAttr": "opengl-driver-turnip-standard"
-        },
-        {
-          "variant": "A8xx",
-          "slug": "a8xx",
-          "name": "Turnip-v27.0.0-20261222-r2-A8xx-Linux.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r2/Turnip-v27.0.0-20261222-r2-A8xx-Linux.zip",
-          "sha256": "c6fdde27e764b5c8097b975835fc43965b3ebcfde8682d95634467d36368d623",
-          "size": 3305259,
-          "flakeAttr": "turnip-a8xx",
-          "openglDriverAttr": "opengl-driver-turnip-a8xx"
-        },
-        {
-          "variant": "8G2-OneUI",
-          "slug": "8g2-oneui",
-          "name": "Turnip-v27.0.0-20261222-r2-8G2-OneUI-Linux.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r2/Turnip-v27.0.0-20261222-r2-8G2-OneUI-Linux.zip",
-          "sha256": "b4f96c2b0d48a977d1fd4616fe79dd90e3d11c0fec43e946c29de822304398ed",
-          "size": 3223606,
-          "flakeAttr": "turnip-8g2-oneui",
-          "openglDriverAttr": "opengl-driver-turnip-8g2-oneui"
-        },
-        {
-          "variant": "710-720-Test",
-          "slug": "710-720-test",
-          "name": "Turnip-v27.0.0-20261222-r2-710-720-Test-Linux.zip",
-          "url": "https://github.com/The412Banner/Banners-Turnip/releases/download/v27.0.0-20261222-r2/Turnip-v27.0.0-20261222-r2-710-720-Test-Linux.zip",
-          "sha256": "2327f239d1ae54a5b49a4bafbaa0cf7d903a421c04629adf46a4366677eb26f7",
-          "size": 3223486,
-          "flakeAttr": "turnip-710-720-test",
-          "openglDriverAttr": "opengl-driver-turnip-710-720-test"
-        }
-      ]
     }
   ],
   "families": {
@@ -1350,30 +1404,57 @@
       },
       "latest": {
         "PanVK-Universal": {
-          "tag": "panvk-kbase-v26.3.1",
-          "date": "2026-10-31",
+          "tag": "panvk-kbase-v27.0.0-oronix.1",
+          "date": "2026-12-25",
           "slug": "universal",
           "flakeAttr": "panvk-universal",
           "openglDriverAttr": "opengl-driver-panvk-universal",
           "host": {
-            "name": "Mesa-PanVK-Android-v26.3.1-795ca7ff-adrenotools.zip",
-            "url": "https://github.com/zenithblue-oss/panvk-kbase-android/releases/download/panvk-kbase-v26.3.1/Mesa-PanVK-Android-v26.3.1-795ca7ff-adrenotools.zip",
-            "sha256": "7e2e9987bbebefb06f52b2570e61e6208503d4d3a10a395b97aea9b6e1fad9e4",
-            "size": 9482291,
-            "tag": "panvk-kbase-v26.3.1",
-            "date": "2026-10-31"
+            "name": "Mesa-PanVK-Android-panvk-kbase-v27.0.0-oronix.1-adrenotools.zip",
+            "url": "https://github.com/qrzbing/oronix-packages/releases/download/panvk-kbase-v27.0.0-oronix.1/Mesa-PanVK-Android-panvk-kbase-v27.0.0-oronix.1-adrenotools.zip",
+            "sha256": "d2f12664858a36fbb9dd850e3fb75aa6e1d0e3ab6486f22700b0d7df7066da54",
+            "size": 10057288,
+            "tag": "panvk-kbase-v27.0.0-oronix.1",
+            "date": "2026-12-25"
           },
           "guest": {
-            "name": "Mesa-PanVK-v26.3.1-795ca7ff-EMULATOR.zip",
-            "url": "https://github.com/zenithblue-oss/panvk-kbase-android/releases/download/panvk-kbase-v26.3.1/Mesa-PanVK-v26.3.1-795ca7ff-EMULATOR.zip",
-            "sha256": "130ea6ed92c874d3cd701931c22dbee0a59c61df8f3f25c7056d2652bb5dd7e3",
-            "size": 9126227,
-            "tag": "panvk-kbase-v26.3.1",
-            "date": "2026-10-31"
+            "name": "Mesa-PanVK-panvk-kbase-v27.0.0-oronix.1-EMULATOR.zip",
+            "url": "https://github.com/qrzbing/oronix-packages/releases/download/panvk-kbase-v27.0.0-oronix.1/Mesa-PanVK-panvk-kbase-v27.0.0-oronix.1-EMULATOR.zip",
+            "sha256": "b6fe04484d3f00fc21a8fa55b1ccf155186124de2272879f394c4a63f90e9e10",
+            "size": 10530625,
+            "tag": "panvk-kbase-v27.0.0-oronix.1",
+            "date": "2026-12-25"
           }
         }
       },
       "releases": [
+        {
+          "tag": "panvk-kbase-v27.0.0-oronix.1",
+          "date": "2026-12-25",
+          "prerelease": false,
+          "host": [
+            {
+              "variant": "PanVK-Universal",
+              "slug": "universal",
+              "name": "Mesa-PanVK-Android-panvk-kbase-v27.0.0-oronix.1-adrenotools.zip",
+              "url": "https://github.com/qrzbing/oronix-packages/releases/download/panvk-kbase-v27.0.0-oronix.1/Mesa-PanVK-Android-panvk-kbase-v27.0.0-oronix.1-adrenotools.zip",
+              "sha256": "d2f12664858a36fbb9dd850e3fb75aa6e1d0e3ab6486f22700b0d7df7066da54",
+              "size": 10057288
+            }
+          ],
+          "guest": [
+            {
+              "variant": "PanVK-Universal",
+              "slug": "universal",
+              "name": "Mesa-PanVK-panvk-kbase-v27.0.0-oronix.1-EMULATOR.zip",
+              "url": "https://github.com/qrzbing/oronix-packages/releases/download/panvk-kbase-v27.0.0-oronix.1/Mesa-PanVK-panvk-kbase-v27.0.0-oronix.1-EMULATOR.zip",
+              "sha256": "b6fe04484d3f00fc21a8fa55b1ccf155186124de2272879f394c4a63f90e9e10",
+              "size": 10530625,
+              "flakeAttr": "panvk-universal",
+              "openglDriverAttr": "opengl-driver-panvk-universal"
+            }
+          ]
+        },
         {
           "tag": "panvk-kbase-v26.3.1",
           "date": "2026-10-31",
