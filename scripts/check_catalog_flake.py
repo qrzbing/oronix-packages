@@ -13,6 +13,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 VALID_SIZE_TIERS = {"light", "medium", "large"}
 VALID_SYSTEMS = {"aarch64-linux", "x86_64-linux"}
 VALID_SOURCE_IDS = {"nixos-unstable", "oronix-packages", "qrzbing-nur-packages"}
@@ -291,6 +292,166 @@ def _validate_driver_family(
     return len(latest)
 
 
+def validate_panvk_hotfix_file(
+    hotfix_path: Path,
+    drivers: dict[str, Any],
+) -> tuple[list[str], str]:
+    """Validate optional drivers/panvk-hotfix.json and cross-check active sides against drivers.json."""
+    if not hotfix_path.is_file():
+        return [], "absent"
+
+    errors: list[str] = []
+    try:
+        hotfix: Any = json.loads(hotfix_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"drivers/panvk-hotfix.json invalid JSON: {exc}"], "invalid"
+
+    if not isinstance(hotfix, dict):
+        return ["drivers/panvk-hotfix.json root must be a JSON object"], "invalid"
+
+    schema_ver = hotfix.get("schemaVersion")
+    if isinstance(schema_ver, bool) or schema_ver != 1:
+        errors.append(f"drivers/panvk-hotfix.json unexpected schemaVersion: {schema_ver!r}")
+
+    active = hotfix.get("active")
+    if not isinstance(active, bool):
+        errors.append(f"drivers/panvk-hotfix.json active must be a bool, got {active!r}")
+        active = False
+
+    for field in ("reason", "upstreamRepo", "baseUpstreamTag", "hotfixTag", "variant"):
+        val = hotfix.get(field)
+        if not isinstance(val, str) or not val.strip():
+            errors.append(f"drivers/panvk-hotfix.json.{field} must be a non-empty string")
+
+    tracking_pr = hotfix.get("trackingPr")
+    if tracking_pr is not None and (
+        isinstance(tracking_pr, bool) or not isinstance(tracking_pr, int) or tracking_pr <= 0
+    ):
+        errors.append(f"drivers/panvk-hotfix.json.trackingPr must be a positive int, got {tracking_pr!r}")
+
+    date = hotfix.get("date")
+    if not isinstance(date, str) or not DATE_RE.match(date):
+        errors.append(f"drivers/panvk-hotfix.json.date must match YYYY-MM-DD, got {date!r}")
+
+    resolved_tag = hotfix.get("resolvedByUpstreamTag")
+    if resolved_tag is not None and (not isinstance(resolved_tag, str) or not resolved_tag.strip()):
+        errors.append("drivers/panvk-hotfix.json.resolvedByUpstreamTag must be a non-empty string or null")
+
+    panvk_family = drivers.get("families", {}).get("panvk")
+    if not isinstance(panvk_family, dict):
+        errors.append("drivers/panvk-hotfix.json requires families.panvk in drivers.json")
+        return errors, "invalid"
+
+    if hotfix.get("upstreamRepo") != panvk_family.get("upstreamRepo"):
+        errors.append(
+            f"drivers/panvk-hotfix.json.upstreamRepo ({hotfix.get('upstreamRepo')!r}) "
+            f"!= drivers.json families.panvk.upstreamRepo ({panvk_family.get('upstreamRepo')!r})"
+        )
+
+    variant = hotfix.get("variant", "")
+    if isinstance(variant, str) and variant not in panvk_family.get("variants", {}):
+        errors.append(f"drivers/panvk-hotfix.json.variant {variant!r} not in families.panvk.variants")
+
+    sides = hotfix.get("sides")
+    if not isinstance(sides, dict):
+        errors.append("drivers/panvk-hotfix.json.sides must be an object")
+        return errors, "active" if active else "inactive"
+
+    unknown_sides = set(sides.keys()) - {"host", "guest"}
+    if unknown_sides:
+        errors.append(f"drivers/panvk-hotfix.json.sides has unknown keys: {sorted(unknown_sides)!r}")
+    if "host" not in sides or "guest" not in sides:
+        errors.append("drivers/panvk-hotfix.json.sides must define 'host' and 'guest'")
+
+    for side_name in ("host", "guest"):
+        side_obj = sides.get(side_name)
+        if side_obj is None:
+            continue
+        label = f"drivers/panvk-hotfix.json.sides.{side_name}"
+        if not isinstance(side_obj, dict):
+            errors.append(f"{label} must be an object or null")
+            continue
+        name = side_obj.get("name")
+        if not isinstance(name, str) or not name.strip() or "/" in name or "\\" in name:
+            errors.append(f"{label}.name must be a non-empty filename")
+        url = side_obj.get("url", "")
+        sha = side_obj.get("sha256", "")
+        size = side_obj.get("size", 0)
+        if not isinstance(url, str) or not url.startswith("https://") or len(url) <= len("https://") or any(ch.isspace() for ch in url):
+            errors.append(f"{label}.url must be a valid https:// URL, got {url!r}")
+        if not isinstance(sha, str) or not HEX64_RE.match(sha):
+            errors.append(f"{label}.sha256 must be 64 lowercase hex chars, got {sha!r}")
+        if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+            errors.append(f"{label}.size must be positive int, got {size!r}")
+        tag = side_obj.get("tag")
+        if tag is not None and (not isinstance(tag, str) or not tag.strip()):
+            errors.append(f"{label}.tag must be a non-empty string when set")
+        s_date = side_obj.get("date")
+        if s_date is not None and (not isinstance(s_date, str) or not DATE_RE.match(s_date)):
+            errors.append(f"{label}.date must match YYYY-MM-DD when set")
+
+    if active:
+        if sides.get("host") is None and sides.get("guest") is None:
+            errors.append("drivers/panvk-hotfix.json is active but both sides.host and sides.guest are null")
+        else:
+            latest_entry = panvk_family.get("latest", {}).get(variant)
+            releases = panvk_family.get("releases", [])
+            hotfix_tag = hotfix.get("hotfixTag")
+            if not isinstance(latest_entry, dict):
+                errors.append(f"drivers.json families.panvk.latest[{variant!r}] missing for active panvk-hotfix")
+            else:
+                for side_name in ("host", "guest"):
+                    side_obj = sides.get(side_name)
+                    if not isinstance(side_obj, dict):
+                        continue
+                    live_side = latest_entry.get(side_name)
+                    expected_tag = side_obj.get("tag") or hotfix_tag
+                    if not isinstance(live_side, dict):
+                        errors.append(
+                            f"drivers.json families.panvk.latest[{variant!r}].{side_name} missing for active panvk-hotfix"
+                        )
+                    else:
+                        for key, expected in (
+                            ("name", side_obj.get("name")),
+                            ("url", side_obj.get("url")),
+                            ("sha256", side_obj.get("sha256")),
+                            ("size", side_obj.get("size")),
+                            ("tag", expected_tag),
+                        ):
+                            if live_side.get(key) != expected:
+                                errors.append(
+                                    f"drivers.json families.panvk.latest[{variant!r}].{side_name}.{key} "
+                                    f"({live_side.get(key)!r}) != panvk-hotfix ({expected!r})"
+                                )
+
+            if not isinstance(releases, list) or not releases or releases[0].get("tag") != hotfix_tag:
+                errors.append(
+                    f"drivers.json families.panvk.releases[0].tag must equal active panvk-hotfix hotfixTag {hotfix_tag!r}"
+                )
+            else:
+                top_rel = releases[0]
+                for side_name in ("host", "guest"):
+                    side_obj = sides.get(side_name)
+                    if not isinstance(side_obj, dict):
+                        continue
+                    rel_items = [
+                        a for a in (top_rel.get(side_name) or [])
+                        if isinstance(a, dict) and a.get("variant") == variant
+                    ]
+                    if not rel_items:
+                        errors.append(
+                            f"drivers.json families.panvk.releases[0].{side_name} missing variant {variant!r} for active panvk-hotfix"
+                        )
+                    else:
+                        item = rel_items[0]
+                        if item.get("url") != side_obj.get("url") or item.get("sha256") != side_obj.get("sha256"):
+                            errors.append(
+                                f"drivers.json families.panvk.releases[0].{side_name}[{variant!r}] does not match active panvk-hotfix"
+                            )
+
+    return errors, "active" if active else "inactive"
+
+
 def main() -> int:
     drivers = json.loads((REPO_ROOT / "drivers" / "drivers.json").read_text(encoding="utf-8"))
     templates = json.loads((REPO_ROOT / "templates" / "index.json").read_text(encoding="utf-8"))
@@ -443,6 +604,12 @@ def main() -> int:
     feat_errors, feat_count = validate_featured(REPO_ROOT / "store" / "featured.json", arm64_pkgs, x64_pkgs)
     errors.extend(feat_errors)
 
+    # 5. Verify drivers/panvk-hotfix.json (if present) and active consistency with drivers.json.
+    hotfix_errors, hotfix_state = validate_panvk_hotfix_file(
+        REPO_ROOT / "drivers" / "panvk-hotfix.json", drivers
+    )
+    errors.extend(hotfix_errors)
+
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)
@@ -451,6 +618,7 @@ def main() -> int:
     print(
         f"Cross-validation OK: {len(drivers.get('latest', {}))} Turnip variants, "
         f"families=[{', '.join(family_summary)}], "
+        f"panvk-hotfix={hotfix_state}, "
         f"{len(presets)} official presets, "
         f"{len(arm64_pkgs)} aarch64-linux packages, {len(x64_pkgs)} x86_64-linux packages, "
         f"{idx_count} store/index.json entries, {feat_count} store/featured.json items."

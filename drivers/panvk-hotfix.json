@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "active": false,
+  "reason": "Fix sync_file FD leak in kbase_cpu_sync_wait_one (upstream PR #66) and restore Linux glibc build for Mesa 27",
+  "upstreamRepo": "zenithblue-oss/panvk-kbase-android",
+  "trackingPr": 66,
+  "baseUpstreamTag": "panvk-kbase-v27.0.0",
+  "hotfixTag": "panvk-kbase-v27.0.0-oronix.1",
+  "date": "2026-12-25",
+  "variant": "PanVK-Universal",
+  "sides": {
+    "host": null,
+    "guest": null
+  }
+}

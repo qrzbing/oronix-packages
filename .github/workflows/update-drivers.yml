@@ -11,6 +11,8 @@ concurrency:
 
 permissions:
   contents: write
+  issues: write
+  pull-requests: write
 
 jobs:
   update-drivers:
@@ -62,3 +64,321 @@ jobs:
           git add drivers/drivers.json store/index.json
           git commit -m "chore(drivers): update GPU driver catalog (${latest_tag})"
           git push
+
+      - name: Check PanVK hotfix overlay state
+        id: panvk_hotfix
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          hotfix_path = Path("drivers/panvk-hotfix.json")
+          active = False
+          if hotfix_path.is_file():
+              data = json.loads(hotfix_path.read_text(encoding="utf-8"))
+              active = data.get("active") is True
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"active={'true' if active else 'false'}\n")
+          print(f"PanVK hotfix active: {active}")
+          PY
+
+      - name: Check PanVK upstream for sync_file fix
+        id: panvk_check
+        if: steps.panvk_hotfix.outputs.active == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/check_panvk_upstream_fix.py \
+            --hotfix drivers/panvk-hotfix.json \
+            --verify-binary \
+            --output-json /tmp/panvk-switchback.json
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          allowed = {
+              "noop",
+              "warn_unfixed_release",
+              "upstream_fixed_missing_guest",
+              "switchback_host_only",
+              "switchback_full",
+          }
+          res = json.loads(Path("/tmp/panvk-switchback.json").read_text(encoding="utf-8"))
+          action = res.get("action")
+          if action not in allowed:
+              raise SystemExit(f"Unexpected panvk check action: {action!r}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"action={action}\n")
+          PY
+
+      - name: Open or update PanVK hotfix tracking issue
+        if: >-
+          steps.panvk_hotfix.outputs.active == 'true' &&
+          (steps.panvk_check.outputs.action == 'warn_unfixed_release' ||
+           steps.panvk_check.outputs.action == 'upstream_fixed_missing_guest')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+
+          res = json.loads(Path("/tmp/panvk-switchback.json").read_text(encoding="utf-8"))
+          action = res["action"]
+          upstream_tag = str(res.get("upstream_tag") or "")
+          issue_title = str(res.get("issue_title") or "")
+          issue_body = str(res.get("issue_body") or "")
+          if not issue_title or not issue_body:
+              raise SystemExit("Missing issue_title or issue_body in /tmp/panvk-switchback.json")
+
+          body_path = Path("/tmp/panvk-issue-body.md")
+          body_path.write_text(issue_body, encoding="utf-8")
+
+          # Ensure label exists idempotently.
+          subprocess.run(
+              [
+                  "gh",
+                  "label",
+                  "create",
+                  "panvk-hotfix",
+                  "--color",
+                  "D93F0B",
+                  "--description",
+                  "PanVK hotfix upstream fix tracking",
+                  "--force",
+              ],
+              check=False,
+          )
+
+          existing = json.loads(
+              subprocess.check_output(
+                  [
+                      "gh",
+                      "issue",
+                      "list",
+                      "--label",
+                      "panvk-hotfix",
+                      "--state",
+                      "open",
+                      "--json",
+                      "number,title,body,comments",
+                      "--limit",
+                      "10",
+                  ],
+                  text=True,
+              )
+          )
+
+          marker = f"<!-- panvk-hotfix-event:{action}:{upstream_tag} -->"
+          if not existing:
+              subprocess.run(
+                  [
+                      "gh",
+                      "issue",
+                      "create",
+                      "--label",
+                      "panvk-hotfix",
+                      "--title",
+                      issue_title,
+                      "--body-file",
+                      str(body_path),
+                  ],
+                  check=True,
+              )
+          else:
+              issue = existing[0]
+              num = str(issue["number"])
+              seen_texts = [str(issue.get("body") or "")] + [
+                  str(c.get("body") or "") for c in (issue.get("comments") or [])
+              ]
+              if any(marker in text for text in seen_texts):
+                  print(
+                      f"Tracking issue #{num} already records {action} for {upstream_tag}; skipping duplicate comment."
+                  )
+              else:
+                  subprocess.run(
+                      ["gh", "issue", "edit", num, "--title", issue_title],
+                      check=True,
+                  )
+                  subprocess.run(
+                      ["gh", "issue", "comment", num, "--body-file", str(body_path)],
+                      check=True,
+                  )
+          PY
+
+      - name: Create or update PanVK switchback PR
+        if: >-
+          steps.panvk_hotfix.outputs.active == 'true' &&
+          (steps.panvk_check.outputs.action == 'switchback_host_only' ||
+           steps.panvk_check.outputs.action == 'switchback_full')
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          import subprocess
+          from pathlib import Path
+
+          res = json.loads(Path("/tmp/panvk-switchback.json").read_text(encoding="utf-8"))
+          branch_name = str(res.get("branch_name") or "")
+          if not re.fullmatch(r"chore/panvk-switchback-[A-Za-z0-9._-]+", branch_name):
+              raise SystemExit(f"Unsafe switchback branch name: {branch_name!r}")
+
+          subprocess.run(["git", "checkout", "-B", branch_name], check=True)
+
+          subprocess.run(
+              [
+                  "python3",
+                  "scripts/check_panvk_upstream_fix.py",
+                  "--hotfix",
+                  "drivers/panvk-hotfix.json",
+                  "--verify-binary",
+                  "--apply-switchback",
+                  "--output-json",
+                  "/tmp/panvk-switchback-applied.json",
+              ],
+              check=True,
+          )
+          applied = json.loads(Path("/tmp/panvk-switchback-applied.json").read_text(encoding="utf-8"))
+          action = applied.get("action")
+          if action not in ("switchback_host_only", "switchback_full") or not applied.get("applied"):
+              raise SystemExit(f"Switchback application did not complete as expected: action={action!r}")
+
+          subprocess.run(["python3", "scripts/update_drivers.py"], check=True)
+          subprocess.run(["python3", "scripts/generate_store_index.py"], check=True)
+          subprocess.run(["python3", "-m", "unittest", "discover", "-s", "tests", "-v"], check=True)
+          subprocess.run(["python3", "scripts/check_catalog_flake.py"], check=True)
+          subprocess.run(["nix", "flake", "show", "--all-systems"], check=True)
+
+          tracked_files = [
+              "drivers/panvk-hotfix.json",
+              "drivers/drivers.json",
+              "store/index.json",
+          ]
+          diff_proc = subprocess.run(["git", "diff", "--quiet", "--", *tracked_files])
+          if diff_proc.returncode == 0:
+              print("No file changes produced by switchback; skipping commit/PR.")
+              raise SystemExit(0)
+
+          upstream_tag = str(applied.get("upstream_tag") or "upstream")
+          pr_title = str(applied.get("pr_title") or f"chore(panvk): switch back to upstream {upstream_tag}")
+          pr_body = str(applied.get("pr_body") or "")
+
+          subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
+          subprocess.run(
+              ["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"],
+              check=True,
+          )
+          subprocess.run(["git", "add", "--", *tracked_files], check=True)
+          commit_msg = (
+              f"chore(panvk): switch back to upstream {upstream_tag}"
+              if action == "switchback_full"
+              else f"chore(panvk): switch host back to upstream {upstream_tag}"
+          )
+          subprocess.run(["git", "commit", "-m", commit_msg], check=True)
+
+          # Push branch only if remote branch does not exist or has a different tree.
+          fetch_proc = subprocess.run(
+              ["git", "fetch", "origin", f"refs/heads/{branch_name}"],
+              capture_output=True,
+              text=True,
+          )
+          need_push = True
+          remote_sha = ""
+          if fetch_proc.returncode == 0:
+              remote_sha = subprocess.check_output(["git", "rev-parse", "FETCH_HEAD"], text=True).strip()
+              tree_diff = subprocess.run(["git", "diff", "--quiet", "FETCH_HEAD", "HEAD"])
+              if tree_diff.returncode == 0:
+                  need_push = False
+                  print(f"Remote branch {branch_name} already matches generated switchback tree.")
+
+          if need_push:
+              push_cmd = ["git", "push"]
+              if remote_sha:
+                  push_cmd.append(f"--force-with-lease=refs/heads/{branch_name}:{remote_sha}")
+              push_cmd.extend(["origin", f"HEAD:refs/heads/{branch_name}"])
+              subprocess.run(push_cmd, check=True)
+
+          if action == "switchback_full":
+              open_issues = json.loads(
+                  subprocess.check_output(
+                      [
+                          "gh",
+                          "issue",
+                          "list",
+                          "--label",
+                          "panvk-hotfix",
+                          "--state",
+                          "open",
+                          "--json",
+                          "number",
+                          "--limit",
+                          "10",
+                      ],
+                      text=True,
+                  )
+              )
+              if open_issues:
+                  closes_lines = "\n".join(f"Closes #{item['number']}" for item in open_issues)
+                  pr_body = f"{pr_body.rstrip()}\n\n{closes_lines}\n"
+
+          pr_body_path = Path("/tmp/panvk-pr-body.md")
+          pr_body_path.write_text(pr_body, encoding="utf-8")
+
+          existing_prs = json.loads(
+              subprocess.check_output(
+                  [
+                      "gh",
+                      "pr",
+                      "list",
+                      "--head",
+                      branch_name,
+                      "--state",
+                      "open",
+                      "--json",
+                      "number,url",
+                      "--limit",
+                      "5",
+                  ],
+                  text=True,
+              )
+          )
+          if existing_prs:
+              pr_num = str(existing_prs[0]["number"])
+              subprocess.run(
+                  [
+                      "gh",
+                      "pr",
+                      "edit",
+                      pr_num,
+                      "--title",
+                      pr_title,
+                      "--body-file",
+                      str(pr_body_path),
+                  ],
+                  check=True,
+              )
+              print(f"Updated existing switchback PR #{pr_num}: {existing_prs[0].get('url')}")
+          else:
+              subprocess.run(
+                  [
+                      "gh",
+                      "pr",
+                      "create",
+                      "--base",
+                      "master",
+                      "--head",
+                      branch_name,
+                      "--title",
+                      pr_title,
+                      "--body-file",
+                      str(pr_body_path),
+                  ],
+                  check=True,
+              )
+          PY

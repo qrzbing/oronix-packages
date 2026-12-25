@@ -7,6 +7,7 @@ Pure Python 3 standard library implementation (zero third-party dependencies).
 from __future__ import annotations
 
 import argparse
+import copy
 import datetime as _dt
 import hashlib
 import json
@@ -25,6 +26,7 @@ DEFAULT_PANVK_REPO = "zenithblue-oss/panvk-kbase-android"
 DEFAULT_MAX_RELEASES = 10
 DEFAULT_MAX_PANVK_RELEASES = 5
 DEFAULT_OUTPUT = "drivers/drivers.json"
+DEFAULT_PANVK_HOTFIX = "drivers/panvk-hotfix.json"
 USER_AGENT = "oronix-packages-driver-updater/1.0"
 
 PANVK_FAMILY_ID = "panvk"
@@ -269,6 +271,7 @@ DEVICE_RULES: dict[str, Any] = {
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _SLUG_SEP_RE = re.compile(r"[^a-z0-9]+")
 _ISO_DATE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
+_EXACT_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _PANVK_PRERELEASE_TAG_RE = re.compile(
     r"(?:^|[-_.])(?:rc\d*|beta\d*|alpha\d*|dev|lowmem)(?:$|[-_.])",
     re.IGNORECASE,
@@ -641,6 +644,243 @@ def build_panvk_family(
     return family_obj, newest_published_iso
 
 
+def _is_positive_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _validate_hotfix_side(side_name: str, side_obj: Any) -> None:
+    if not isinstance(side_obj, dict):
+        raise ValueError(f"panvk-hotfix sides.{side_name} must be a JSON object or null")
+
+    name = side_obj.get("name")
+    if not isinstance(name, str) or not name.strip() or "/" in name or "\\" in name:
+        raise ValueError(f"panvk-hotfix sides.{side_name}.name must be a non-empty filename")
+
+    url = side_obj.get("url")
+    if (
+        not isinstance(url, str)
+        or not url.startswith("https://")
+        or len(url) <= len("https://")
+        or any(ch.isspace() for ch in url)
+    ):
+        raise ValueError(f"panvk-hotfix sides.{side_name}.url must be a valid https:// URL")
+
+    sha256 = side_obj.get("sha256")
+    if not isinstance(sha256, str) or not _HEX64_RE.match(sha256):
+        raise ValueError(f"panvk-hotfix sides.{side_name}.sha256 must be 64 lowercase hex chars")
+
+    size = side_obj.get("size")
+    if not _is_positive_int(size):
+        raise ValueError(f"panvk-hotfix sides.{side_name}.size must be a positive integer")
+
+    tag = side_obj.get("tag")
+    if tag is not None and (not isinstance(tag, str) or not tag.strip()):
+        raise ValueError(f"panvk-hotfix sides.{side_name}.tag must be a non-empty string when set")
+
+    date = side_obj.get("date")
+    if date is not None and (not isinstance(date, str) or not _EXACT_DATE_RE.match(date)):
+        raise ValueError(f"panvk-hotfix sides.{side_name}.date must match YYYY-MM-DD when set")
+
+
+def validate_panvk_hotfix(
+    hotfix: Any,
+    *,
+    expected_upstream_repo: str | None = None,
+) -> dict[str, Any]:
+    """Validate a declarative PanVK hotfix overlay object and return it."""
+    if not isinstance(hotfix, dict):
+        raise ValueError("panvk-hotfix root must be a JSON object")
+
+    schema_ver = hotfix.get("schemaVersion")
+    if isinstance(schema_ver, bool) or schema_ver != 1:
+        raise ValueError(f"panvk-hotfix schemaVersion must be 1, got {schema_ver!r}")
+
+    active = hotfix.get("active")
+    if not isinstance(active, bool):
+        raise ValueError(f"panvk-hotfix active must be a boolean, got {active!r}")
+
+    for field in ("reason", "upstreamRepo", "baseUpstreamTag", "hotfixTag", "variant"):
+        val = hotfix.get(field)
+        if not isinstance(val, str) or not val.strip():
+            raise ValueError(f"panvk-hotfix.{field} must be a non-empty string")
+
+    if expected_upstream_repo is not None and hotfix["upstreamRepo"] != expected_upstream_repo:
+        raise ValueError(
+            f"panvk-hotfix.upstreamRepo ({hotfix['upstreamRepo']!r}) must match "
+            f"families.panvk.upstreamRepo ({expected_upstream_repo!r})"
+        )
+
+    tracking_pr = hotfix.get("trackingPr")
+    if tracking_pr is not None and not _is_positive_int(tracking_pr):
+        raise ValueError(f"panvk-hotfix.trackingPr must be a positive integer, got {tracking_pr!r}")
+
+    date = hotfix.get("date")
+    if not isinstance(date, str) or not _EXACT_DATE_RE.match(date):
+        raise ValueError(f"panvk-hotfix.date must match YYYY-MM-DD, got {date!r}")
+
+    variant = hotfix["variant"]
+    if variant not in PANVK_VARIANTS_META:
+        raise ValueError(f"panvk-hotfix.variant {variant!r} is not a known PanVK variant")
+
+    resolved_tag = hotfix.get("resolvedByUpstreamTag")
+    if resolved_tag is not None and (not isinstance(resolved_tag, str) or not resolved_tag.strip()):
+        raise ValueError("panvk-hotfix.resolvedByUpstreamTag must be a non-empty string or null")
+
+    sides = hotfix.get("sides")
+    if not isinstance(sides, dict):
+        raise ValueError("panvk-hotfix.sides must be a JSON object")
+
+    unknown_sides = set(sides.keys()) - {"host", "guest"}
+    if unknown_sides:
+        raise ValueError(f"panvk-hotfix.sides has unknown keys: {sorted(unknown_sides)!r}")
+    if "host" not in sides or "guest" not in sides:
+        raise ValueError("panvk-hotfix.sides must define 'host' and 'guest' keys")
+
+    for side_name in ("host", "guest"):
+        if sides[side_name] is not None:
+            _validate_hotfix_side(side_name, sides[side_name])
+
+    if active and sides["host"] is None and sides["guest"] is None:
+        raise ValueError("Active panvk-hotfix must specify at least one of sides.host or sides.guest")
+
+    return hotfix
+
+
+def load_panvk_hotfix(path: Path | str) -> dict[str, Any]:
+    """Load and strictly validate a declarative PanVK hotfix JSON file."""
+    hotfix_path = Path(path)
+    data = json.loads(hotfix_path.read_text(encoding="utf-8"))
+    return validate_panvk_hotfix(data)
+
+
+def apply_panvk_hotfix(
+    panvk_family: dict[str, Any],
+    hotfix: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Apply an active PanVK hotfix overlay onto families.panvk.
+
+    When hotfix is None or inactive (active is False), returns panvk_family untouched.
+    Strictly preserves families.panvk.upstreamRepo so Oronix clients keep automatic
+    switchback visibility to upstream releases.
+    """
+    if hotfix is None:
+        return panvk_family
+    if not isinstance(hotfix, dict):
+        raise ValueError("panvk-hotfix must be a JSON object or None")
+    active = hotfix.get("active")
+    if not isinstance(active, bool):
+        raise ValueError(f"panvk-hotfix active must be a boolean, got {active!r}")
+    if not active:
+        return panvk_family
+
+    expected_repo = str(panvk_family.get("upstreamRepo") or "").strip() or None
+    validate_panvk_hotfix(hotfix, expected_upstream_repo=expected_repo)
+
+    result = copy.deepcopy(panvk_family)
+    variant = hotfix["variant"]
+    meta = PANVK_VARIANTS_META[variant]
+    hotfix_tag = hotfix["hotfixTag"]
+    hotfix_date = hotfix["date"]
+    sides = hotfix["sides"]
+    host_side = sides.get("host")
+    guest_side = sides.get("guest")
+
+    latest_map = result.setdefault("latest", {})
+    existing_latest = latest_map.get(variant) if isinstance(latest_map.get(variant), dict) else {}
+
+    new_host = copy.deepcopy(existing_latest.get("host"))
+    new_guest = copy.deepcopy(existing_latest.get("guest"))
+
+    if host_side is not None:
+        new_host = {
+            "name": host_side["name"],
+            "url": host_side["url"],
+            "sha256": host_side["sha256"],
+            "size": host_side["size"],
+            "tag": host_side.get("tag") or hotfix_tag,
+            "date": host_side.get("date") or hotfix_date,
+        }
+
+    if guest_side is not None:
+        new_guest = {
+            "name": guest_side["name"],
+            "url": guest_side["url"],
+            "sha256": guest_side["sha256"],
+            "size": guest_side["size"],
+            "tag": guest_side.get("tag") or hotfix_tag,
+            "date": guest_side.get("date") or hotfix_date,
+        }
+
+    primary = new_guest if new_guest is not None else new_host
+    assert primary is not None
+    latest_map[variant] = {
+        "tag": primary["tag"],
+        "date": primary["date"],
+        "slug": meta["slug"],
+        "flakeAttr": meta["flakeAttr"],
+        "openglDriverAttr": meta["openglDriverAttr"],
+        "host": new_host,
+        "guest": new_guest,
+    }
+
+    # Prepend or merge the hotfix release entry at index 0 without duplicate tags.
+    existing_releases = list(result.get("releases") or [])
+    merged_host: list[dict[str, Any]] = []
+    merged_guest: list[dict[str, Any]] = []
+    remaining_releases: list[dict[str, Any]] = []
+
+    for rel in existing_releases:
+        if isinstance(rel, dict) and rel.get("tag") == hotfix_tag:
+            merged_host.extend(
+                a for a in (rel.get("host") or [])
+                if not (host_side is not None and isinstance(a, dict) and a.get("variant") == variant)
+            )
+            merged_guest.extend(
+                a for a in (rel.get("guest") or [])
+                if not (guest_side is not None and isinstance(a, dict) and a.get("variant") == variant)
+            )
+        else:
+            remaining_releases.append(rel)
+
+    if host_side is not None:
+        merged_host.append(
+            {
+                "variant": variant,
+                "slug": meta["slug"],
+                "name": host_side["name"],
+                "url": host_side["url"],
+                "sha256": host_side["sha256"],
+                "size": host_side["size"],
+            }
+        )
+
+    if guest_side is not None:
+        merged_guest.append(
+            {
+                "variant": variant,
+                "slug": meta["slug"],
+                "name": guest_side["name"],
+                "url": guest_side["url"],
+                "sha256": guest_side["sha256"],
+                "size": guest_side["size"],
+                "flakeAttr": meta["flakeAttr"],
+                "openglDriverAttr": meta["openglDriverAttr"],
+            }
+        )
+
+    hotfix_release: dict[str, Any] = {
+        "tag": hotfix_tag,
+        "date": hotfix_date,
+        "prerelease": False,
+        "host": merged_host,
+        "guest": merged_guest,
+    }
+    result["releases"] = [hotfix_release] + remaining_releases
+    # Guarantee upstreamRepo is strictly preserved.
+    result["upstreamRepo"] = panvk_family["upstreamRepo"]
+    return result
+
+
 def build_catalog(
     raw_releases: list[dict[str, Any]],
     *,
@@ -649,6 +889,7 @@ def build_catalog(
     panvk_releases: list[dict[str, Any]] | None = None,
     panvk_repo: str = DEFAULT_PANVK_REPO,
     max_panvk_releases: int = DEFAULT_MAX_PANVK_RELEASES,
+    panvk_hotfix: dict[str, Any] | None = None,
     download_fallback: bool = True,
     token: str | None = None,
     existing_catalog: dict[str, Any] | None = None,
@@ -806,6 +1047,11 @@ def build_catalog(
         download_fallback=download_fallback,
         token=token,
     )
+    panvk_family = apply_panvk_hotfix(panvk_family, panvk_hotfix)
+    if panvk_hotfix is not None and panvk_hotfix.get("active") is True:
+        hotfix_iso = f"{panvk_hotfix['date']}T00:00:00Z"
+        if not panvk_newest_iso or hotfix_iso > panvk_newest_iso:
+            panvk_newest_iso = hotfix_iso
     if panvk_newest_iso and (not newest_published_iso or panvk_newest_iso > newest_published_iso):
         newest_published_iso = panvk_newest_iso
 
@@ -889,6 +1135,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Read PanVK GitHub Releases JSON array from a local file instead of the network",
     )
     parser.add_argument(
+        "--panvk-hotfix",
+        type=str,
+        default=None,
+        help=(
+            f"Path to declarative PanVK hotfix JSON (default: panvk-hotfix.json alongside --output, "
+            f"e.g. {DEFAULT_PANVK_HOTFIX}, when present; pass '' or --no-panvk-hotfix to disable)"
+        ),
+    )
+    parser.add_argument(
+        "--no-panvk-hotfix",
+        action="store_true",
+        help="Disable applying any PanVK hotfix overlay JSON",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=Path(DEFAULT_OUTPUT),
@@ -940,6 +1200,24 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error fetching releases from {args.panvk_repo}: {exc}", file=sys.stderr)
             return 1
 
+    panvk_hotfix: dict[str, Any] | None = None
+    if not args.no_panvk_hotfix:
+        if args.panvk_hotfix is not None:
+            if args.panvk_hotfix != "":
+                try:
+                    panvk_hotfix = load_panvk_hotfix(args.panvk_hotfix)
+                except (OSError, json.JSONDecodeError, ValueError) as exc:
+                    print(f"Error loading PanVK hotfix {args.panvk_hotfix}: {exc}", file=sys.stderr)
+                    return 2
+        else:
+            default_hotfix_path = args.output.parent / Path(DEFAULT_PANVK_HOTFIX).name
+            if default_hotfix_path.is_file():
+                try:
+                    panvk_hotfix = load_panvk_hotfix(default_hotfix_path)
+                except (OSError, json.JSONDecodeError, ValueError) as exc:
+                    print(f"Error loading PanVK hotfix {default_hotfix_path}: {exc}", file=sys.stderr)
+                    return 2
+
     existing_catalog: dict[str, Any] | None = None
     existing_text: str | None = None
     if args.output.is_file():
@@ -950,17 +1228,22 @@ def main(argv: list[str] | None = None) -> int:
             existing_catalog = None
             existing_text = None
 
-    catalog = build_catalog(
-        raw_releases,
-        upstream_repo=args.repo,
-        max_releases=args.max_releases,
-        panvk_releases=panvk_releases,
-        panvk_repo=args.panvk_repo,
-        max_panvk_releases=args.max_panvk_releases,
-        download_fallback=not args.no_download_fallback,
-        token=token,
-        existing_catalog=existing_catalog,
-    )
+    try:
+        catalog = build_catalog(
+            raw_releases,
+            upstream_repo=args.repo,
+            max_releases=args.max_releases,
+            panvk_releases=panvk_releases,
+            panvk_repo=args.panvk_repo,
+            max_panvk_releases=args.max_panvk_releases,
+            panvk_hotfix=panvk_hotfix,
+            download_fallback=not args.no_download_fallback,
+            token=token,
+            existing_catalog=existing_catalog,
+        )
+    except ValueError as exc:
+        print(f"Error building driver catalog: {exc}", file=sys.stderr)
+        return 2
     rendered = format_catalog_json(catalog)
 
     panvk_count = len(catalog.get("families", {}).get(PANVK_FAMILY_ID, {}).get("releases", []))
