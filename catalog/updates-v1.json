@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-25T17:27:17Z",
+  "packages": {
+    "oronix": {
+      "id": "oronix",
+      "packageName": "today.honkai.oronix",
+      "versionCode": 25,
+      "versionName": "0.5.8",
+      "sha256": "b2492e85cd72b9c50bf3813ffc8b25feefcd7abf0371629a8cfc67a5e89707c2",
+      "sizeBytes": 1378231,
+      "apkUrl": "https://github.com/qrzbing/oronix/releases/download/v0.5.8/oronix-v0.5.8.apk",
+      "releaseUrl": "https://github.com/qrzbing/oronix/releases/tag/v0.5.8",
+      "date": "2026-12-26",
+      "summary": {
+        "en": "Global default guest GPU with offline Nix repack, Extensions & Core Components hub, 7-section settings, and R8 release shrinking",
+        "zh-CN": "全局默认客体 GPU 与离线 Nix 重打包、扩展与核心组件中心、7 分区设置重组与 R8 正式包裁剪"
+      }
+    },
+    "keybridge": {
+      "id": "keybridge",
+      "packageName": "today.honkai.oronix.keybridge",
+      "versionCode": 25,
+      "versionName": "0.5.8",
+      "sha256": "91109e337b007517152c944508325fef4e6d8df1951deadedddbbb881911f687",
+      "sizeBytes": 41757,
+      "apkUrl": "https://github.com/qrzbing/oronix/releases/download/v0.5.8/oronix-keybridge-v0.5.8.apk",
+      "releaseUrl": "https://github.com/qrzbing/oronix/releases/tag/v0.5.8",
+      "minHostVersionCode": 24,
+      "protocolVersion": 1,
+      "date": "2026-12-26",
+      "summary": {
+        "en": "Zero-network hardware shortcut companion built with R8 shrinking",
+        "zh-CN": "零网络权限硬件快捷键伴生插件（R8 精简构建）"
+      }
+    }
+  }
+}

@@ -88,6 +88,9 @@
   "appEnvDefaults": {
     "mscore": {
       "MU_QT_QPA_PLATFORM": "wayland;xcb"
+    },
+    "wordcraft": {
+      "WORDCRAFT_WAYLAND": "1"
     }
   }
 }
