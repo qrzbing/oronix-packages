@@ -286,6 +286,7 @@ let
             extraNixLdLibs = cfg.runtime.extraNixLdLibs;
           })
           ++ cfg.runtime.extraPackages;
+        postBuild = common.mkDesktopBuildToolsPostBuild pkgs;
       };
     in
     {

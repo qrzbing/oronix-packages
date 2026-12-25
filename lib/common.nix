@@ -370,9 +370,20 @@ let
       glibc.bin
       glibcLocales
       tzdata.out
+      unzip
+      patchelf
       nix-ld
       nix-ld-libraries
     ];
+
+  # GC-root Nix offline repackaging hooks inside desktop runtime without nix-support/ buildEnv collisions.
+  mkDesktopBuildToolsPostBuild =
+    pkgs:
+    ''
+      mkdir -p "$out/share/oronix-build-tools"
+      ln -sfn ${pkgs.autoPatchelfHook} "$out/share/oronix-build-tools/auto-patchelf-hook"
+      ln -sfn ${pkgs.stdenvNoCC} "$out/share/oronix-build-tools/stdenv-no-cc"
+    '';
 
   mkDesktopRuntimePackages =
     {
@@ -410,7 +421,9 @@ let
       glibc.bin
       glibcLocales
       tzdata.out
+      unzip
       patchelf
+      auto-patchelf
       xdg-utils
       gsettings-desktop-schemas
       hicolor-icon-theme
@@ -437,5 +450,6 @@ in
     mkOpenglDriver
     mkCliRuntimePackages
     mkDesktopRuntimePackages
+    mkDesktopBuildToolsPostBuild
     ;
 }

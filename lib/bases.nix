@@ -10,6 +10,7 @@ let
   desktopRuntime = pkgs.buildEnv {
     name = "oronix-runtime-desktop";
     paths = common.mkDesktopRuntimePackages { inherit pkgs; };
+    postBuild = common.mkDesktopBuildToolsPostBuild pkgs;
   };
 
   desktopConfig =

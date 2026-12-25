@@ -75,6 +75,8 @@
       legacyPackages = forAllSystems (
         system: pkgs: {
           bases = import ./lib/bases.nix { inherit pkgs lib; };
+          mkGuestGpuDriver =
+            args: (import ./lib/mk-guest-gpu-driver.nix ({ inherit pkgs lib; } // args)).openglDriver;
         }
       );
 
@@ -300,6 +302,7 @@
             let
               desk = self.legacyPackages.${system}.bases.desktop;
               cli = self.legacyPackages.${system}.bases.cli;
+              deskRt = desk.runtime;
               deskCfg = desk.config;
               deskFonts = desk.fonts-conf;
               cliCfg = cli.config;
@@ -362,14 +365,23 @@
                 ${pkgs.python3}/bin/python3 -c 'import sys, xml.etree.ElementTree as ET; ET.parse(sys.argv[1]); ET.parse(sys.argv[2])' \
                   "${deskFonts}" "${deskCfg}/xdg/menus/applications.menu"
 
-                # 4. Verify bases.cli.runtime closure does NOT reference xwayland or adwaita-icon-theme
+                # 4. Verify bases.desktop.runtime build tools & bases.cli.runtime stays lean (no python3/desktop)
+                test -x "${deskRt}/bin/unzip"
+                test -x "${deskRt}/bin/patchelf"
+                test -x "${deskRt}/bin/auto-patchelf"
+                test -e "${deskRt}/share/oronix-build-tools/auto-patchelf-hook/nix-support/setup-hook"
+                test -e "${deskRt}/share/oronix-build-tools/stdenv-no-cc/setup"
+
                 test -x "${cliRt}/bin/bash"
+                test -x "${cliRt}/bin/unzip"
+                test -x "${cliRt}/bin/patchelf"
                 test -r "${cliRt}/share/nix-ld/lib/ld.so"
                 test -r "${cliRt}/lib/locale/locale-archive"
+                test ! -e "${cliRt}/bin/auto-patchelf"
                 test ! -e "${cliRt}/bin/Xwayland"
                 test ! -e "${cliRt}/bin/xwayland-satellite"
-                if grep -Ei 'xwayland|adwaita-icon-theme|hicolor-icon-theme|gsettings-desktop-schemas|oronix-alsa-pulse' cli-runtime-graph; then
-                  echo "ERROR: bases.cli.runtime closure unexpectedly references desktop package!" >&2
+                if grep -Ei 'xwayland|adwaita-icon-theme|hicolor-icon-theme|gsettings-desktop-schemas|oronix-alsa-pulse|python3|auto-patchelf' cli-runtime-graph; then
+                  echo "ERROR: bases.cli.runtime closure unexpectedly references desktop or python3/auto-patchelf package!" >&2
                   exit 1
                 fi
 
@@ -535,6 +547,55 @@
                   echo "ERROR: empty HOME should skip user drop-in, got [$nohome_out]" >&2
                   exit 1
                 fi
+
+                touch "$out"
+              '';
+          guest-gpu-builder-check =
+            let
+              dummyRawSo = pkgs.runCommand "dummy-turnip.so" { nativeBuildInputs = [ pkgs.stdenv.cc ]; } ''
+                printf 'void* vk_icdGetInstanceProcAddr(void *a, const char *b) { (void)a; (void)b; return 0; }\n' > icd.c
+                $CC -shared -fPIC icd.c -o "$out" -Wl,-rpath,/var/tmp/dirty-rpath
+              '';
+              dummyZip = pkgs.runCommand "dummy-panvk.zip" { nativeBuildInputs = [ pkgs.zip ]; } ''
+                mkdir -p work
+                cp "${dummyRawSo}" work/libvulkan_panfrost.so
+                printf '{"file_format_version":"1.0.0","ICD":{"library_path":"libvulkan_panfrost.so","api_version":"1.4.377"}}\n' > work/panfrost_icd.aarch64.json
+                (cd work && zip -q "$out" libvulkan_panfrost.so panfrost_icd.aarch64.json)
+              '';
+              turnipGl = self.legacyPackages.${system}.mkGuestGpuDriver {
+                family = "turnip";
+                slug = "local";
+                tag = "deadbeef";
+                src = dummyRawSo;
+              };
+              panvkGl = self.legacyPackages.${system}.mkGuestGpuDriver {
+                family = "panvk";
+                slug = "universal";
+                tag = "v1.0-test";
+                src = dummyZip;
+              };
+            in
+            pkgs.runCommand "oronix-guest-gpu-builder-check"
+              {
+                nativeBuildInputs = [
+                  pkgs.patchelf
+                  pkgs.binutils
+                ];
+              }
+              ''
+                set -euo pipefail
+                test -f "${turnipGl}/lib/libvulkan_freedreno.so"
+                test -f "${turnipGl}/share/vulkan/icd.d/freedreno_icd.aarch64.json"
+                test "$(cat "${turnipGl}/share/vulkan/icd.d/.oronix-gpu-driver")" = "freedreno_icd.aarch64.json"
+                test -f "${turnipGl}/share/vulkan/icd.d/.oronix-turnip"
+                ! readelf -d "${turnipGl}/lib/libvulkan_freedreno.so" | grep -q '/var/tmp/dirty-rpath'
+
+                test -f "${panvkGl}/lib/libvulkan_panfrost.so"
+                test -f "${panvkGl}/share/vulkan/icd.d/panfrost_icd.aarch64.json"
+                grep -q '"1.4.377"' "${panvkGl}/share/vulkan/icd.d/panfrost_icd.aarch64.json"
+                test "$(cat "${panvkGl}/share/vulkan/icd.d/.oronix-gpu-driver")" = "panfrost_icd.aarch64.json"
+                test ! -e "${panvkGl}/share/vulkan/icd.d/.oronix-turnip"
+                ! readelf -d "${panvkGl}/lib/libvulkan_panfrost.so" | grep -q '/var/tmp/dirty-rpath'
 
                 touch "$out"
               '';
