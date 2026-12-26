@@ -1,6 +1,6 @@
 # oronix-packages
 
-Official external Nix Flake and static metadata catalog for **[Oronix](https://github.com/qrzbing/oronix)** (rootless Linux GUI runtime on Android).
+Official external Nix Flake and static metadata catalog for **[Oronix](https://github.com/Era-Nova/oronix)** (rootless Linux GUI runtime on Android).
 
 Oronix 官方外部 Nix Flake 与静态元数据目录仓库，提供零编译移动端软件包、预构建 Turnip（高通 Adreno）/ PanVK-kbase（Mali）Vulkan 驱动与官方实例预设。
 
@@ -41,7 +41,7 @@ Oronix 官方外部 Nix Flake 与静态元数据目录仓库，提供零编译�
 
 ### Managed Base Profiles (`legacyPackages.<system>.bases`) / 基础运行时配置
 
-Exported under `legacyPackages.<system>.bases` (keeping `store/index.json` focused on user-installable packages while supporting `nix build github:qrzbing/oronix-packages#bases.<profile>.<output>`):
+Exported under `legacyPackages.<system>.bases` (keeping `store/index.json` focused on user-installable packages while supporting `nix build github:Era-Nova/oronix-packages#bases.<profile>.<output>`):
 
 | Attribute | Outputs / 导出内容 | Description / 说明 |
 | --- | --- | --- |
