@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T18:24:03Z",
+  "generatedAt": "2026-12-26T06:58:58Z",
   "packages": {
     "oronix": {
       "id": "oronix",
@@ -32,6 +32,23 @@
       "summary": {
         "en": "Zero-network hardware shortcut companion built with R8 shrinking",
         "zh-CN": "零网络权限硬件快捷键伴生插件（R8 精简构建）"
+      }
+    },
+    "usbbridge": {
+      "id": "usbbridge",
+      "packageName": "today.honkai.oronix.usbbridge",
+      "versionCode": 1,
+      "versionName": "1.0.0",
+      "sha256": "2e83bcfde892e7327ceca01a7b89e18caf67b3b4e54d62cbc025d1f915720506",
+      "sizeBytes": 45846,
+      "apkUrl": "https://github.com/Era-Nova/oronix-usbbridge/releases/download/v1.0.0/oronix-usbbridge-v1.0.0.apk",
+      "releaseUrl": "https://github.com/Era-Nova/oronix-usbbridge/releases/tag/v1.0.0",
+      "minHostVersionCode": 28,
+      "protocolVersion": 1,
+      "date": "2026-12-26",
+      "summary": {
+        "en": "Zero-network USB Host (OTG) companion with permission ceiling & R8 shrinking",
+        "zh-CN": "零网络权限 USB Host (OTG) 伴生插件（独立权限策略上限，R8 精简构建）"
       }
     }
   }
