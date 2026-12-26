@@ -134,6 +134,7 @@ jobs:
             gpu-tools
             ai-tools
             wm-niri
+            usb-tools
             box64-wine
             steam-arm64
             "${turnip_attrs[@]}"

@@ -28,6 +28,7 @@ Oronix 官方外部 Nix Flake 与静态元数据目录仓库，提供零编译�
 | `gpu-tools` | `oronix-gpu-info` Vulkan & Wayland EGL inspection script + `oronix-gpu-smoke` 7-step GPU smoke check (`--report`) |
 | `ai-tools` | `oronix-ai-devices` & `oronix-llama-webui` local Vulkan AI helper scripts |
 | `wm-niri` | `oronix-wm-niri` minimal Niri-inspired horizontal scrolling external desktop WM (`oronix-wm-v1`, `X-Oronix-Desktop-WM=true`) |
+| `usb-tools` | `oronix-usb-tools` zero-dependency C11 USB CLI suite for Oronix UsbBridge (`oronix-usb`, `oronix-usb-serial`, `oronix-usb-flash`) |
 | `preset-starter` | `kitty`, `fastfetch`, `htop`, `pdfarranger`, `gnome-text-editor`, `zenity`, `vulkan-tools`, `doctor`, `wm-niri` |
 | `preset-niri` | Minimal horizontal scrolling desktop workbench (`wm-niri`, `foot`, `zenity`, `wl-clipboard`) |
 | `preset-kde` | Dolphin, `kdialog`, `kde-cli-tools`, `shared-mime-info`, `kio-extras`, `breeze-icons` |
@@ -117,9 +118,38 @@ oronix-steam-arm64 stop
 - Requires a **4 KiB page** ARM64 kernel with **ARMv8.1 LSE (`atomics`)** and an Oronix build whose `janux` runtime provides passive `set_robust_list`/`get_robust_list` fallback for Android Zygote seccomp.
 - Steam hardcodes `/usr/bin/lsof` before `PATH`; `oronix-steam-arm64` automatically replaces Oronix's Stage-0 BusyBox `/usr/bin/lsof` symlink with real `lsof` on setup/launch (check with `oronix-steam-arm64 doctor`).
 
+## USB Tools (`usb-tools`) & UsbBridge Companion / USB 工具集与伴生插件
+
+`usb-tools` (`pname = "oronix-usb-tools"`) packages the three zero-dependency C11 Linux binaries vendored from [`Era-Nova/oronix-usbbridge/cli/`](https://github.com/Era-Nova/oronix-usbbridge):
+
+- `oronix-usb` — `termux-usb`-compatible control CLI (`-l`, `-r`, `-e`, `--status`) over Oronix UsbServer (`jx_vusb_proto.h`).
+- `oronix-usb-serial` — userspace USB-to-Serial bridge (`--rfc2217` / `--pty`) for CDC-ACM, CH340/CH341/CH9102/CH343, CP210x, FTDI, and PL2303 adapters.
+- `oronix-usb-flash` — USB Mass Storage SCSI/BOT inspector, reader, and raw image flasher (`--info`, `--read`, `--write --yes-overwrite-device --verify`).
+
+Once `Era-Nova/oronix-usbbridge` tags and publishes an official GitHub Release, add the generated `"usbbridge"` entry (from its release workflow summary) under `packages` in `catalog/updates-v1.json`:
+
+```json
+"usbbridge": {
+  "id": "usbbridge",
+  "packageName": "today.honkai.oronix.usbbridge",
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "sha256": "<64-hex-sha256-of-release-apk>",
+  "sizeBytes": 0,
+  "apkUrl": "https://github.com/Era-Nova/oronix-usbbridge/releases/download/v1.0.0/oronix-usbbridge-v1.0.0.apk",
+  "releaseUrl": "https://github.com/Era-Nova/oronix-usbbridge/releases/tag/v1.0.0",
+  "protocolVersion": 1,
+  "date": "YYYY-MM-DD",
+  "summary": {
+    "en": "Oronix UsbBridge v1.0.0",
+    "zh-CN": "Oronix UsbBridge v1.0.0"
+  }
+}
+```
+
 ## Binary Cache / 二进制缓存
 
-Lightweight Oronix derivations (`fonts-conf`, `doctor`, `gpu-tools`, `ai-tools`, `wm-niri`, `box64-wine`, `steam-arm64`, `turnip-*`, `panvk-*`, `opengl-driver-panvk-*`) are built on `aarch64-linux` CI (with `readelf -d` + `ldd -r` + `ctypes.CDLL(..., os.RTLD_NOW)` dynamic-linking verification for PanVK) and published to **`honkai.cachix.org`**:
+Lightweight Oronix derivations (`fonts-conf`, `doctor`, `gpu-tools`, `ai-tools`, `wm-niri`, `usb-tools`, `box64-wine`, `steam-arm64`, `turnip-*`, `panvk-*`, `opengl-driver-panvk-*`) are built on `aarch64-linux` CI (with `readelf -d` + `ldd -r` + `ctypes.CDLL(..., os.RTLD_NOW)` dynamic-linking verification for PanVK) and published to **`honkai.cachix.org`**:
 
 ```ini
 extra-substituters = https://honkai.cachix.org

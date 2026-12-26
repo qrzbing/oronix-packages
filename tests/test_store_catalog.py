@@ -122,6 +122,17 @@ class TestLiveStoreAndTemplatesCatalogs(unittest.TestCase):
             data["packages.aarch64-linux.wm-niri"]["meta"]["platforms"],
             ["aarch64-linux", "x86_64-linux"],
         )
+        self.assertIn("packages.aarch64-linux.usb-tools", data)
+        self.assertIn("packages.x86_64-linux.usb-tools", data)
+        self.assertEqual(data["packages.aarch64-linux.usb-tools"]["pname"], "oronix-usb-tools")
+        self.assertEqual(data["packages.x86_64-linux.usb-tools"]["pname"], "oronix-usb-tools")
+        self.assertEqual(data["packages.aarch64-linux.usb-tools"]["version"], "1.0.0")
+        self.assertEqual(data["packages.x86_64-linux.usb-tools"]["version"], "1.0.0")
+        self.assertFalse(data["packages.aarch64-linux.usb-tools"]["meta"]["unfree"])
+        self.assertEqual(
+            data["packages.aarch64-linux.usb-tools"]["meta"]["platforms"],
+            ["aarch64-linux", "x86_64-linux"],
+        )
         self.assertIn("packages.aarch64-linux.preset-niri", data)
         self.assertIn("packages.x86_64-linux.preset-niri", data)
         self.assertEqual(
@@ -192,6 +203,12 @@ class TestLiveStoreAndTemplatesCatalogs(unittest.TestCase):
         self.assertEqual(wm_item["systems"], ["aarch64-linux", "x86_64-linux"])
         self.assertIn("oronix", wm_item["categories"])
         self.assertIn("recommended", wm_item["categories"])
+        usb_item = by_key[("oronix-packages", "usb-tools")]
+        self.assertEqual(usb_item["pname"], "oronix-usb-tools")
+        self.assertFalse(usb_item["unfree"])
+        self.assertEqual(usb_item["systems"], ["aarch64-linux", "x86_64-linux"])
+        self.assertIn("oronix", usb_item["categories"])
+        self.assertIn("tools", usb_item["categories"])
         preset_niri_item = by_key[("oronix-packages", "preset-niri")]
         self.assertEqual(preset_niri_item["pname"], "oronix-preset-niri")
         self.assertFalse(preset_niri_item["unfree"])

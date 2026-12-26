@@ -24,6 +24,7 @@
           gpu-tools = import ./pkgs/gpu-tools.nix { inherit pkgs lib; };
           ai-tools = import ./pkgs/ai-tools.nix { inherit pkgs lib; };
           wm-niri = import ./pkgs/wm-niri { inherit pkgs lib; };
+          usb-tools = import ./pkgs/usb-tools { inherit pkgs lib; };
 
           arm64Packages = lib.optionalAttrs (system == "aarch64-linux") (
             let
@@ -65,6 +66,7 @@
             gpu-tools
             ai-tools
             wm-niri
+            usb-tools
             ;
         }
         // arm64Packages
@@ -101,6 +103,17 @@
           gpu-tools = ps.gpu-tools;
           ai-tools = ps.ai-tools;
           wm-niri = ps.wm-niri;
+          usb-tools = ps.usb-tools;
+          usb-tools-check =
+            pkgs.runCommand "oronix-usb-tools-check" { } ''
+              set -euo pipefail
+              for bin in oronix-usb oronix-usb-serial oronix-usb-flash; do
+                test -x "${ps.usb-tools}/bin/$bin"
+                "${ps.usb-tools}/bin/$bin" --help >/dev/null
+                "${ps.usb-tools}/bin/$bin" --version >/dev/null
+              done
+              touch "$out"
+            '';
           wm-niri-check =
             pkgs.runCommand "oronix-wm-niri-check" { } ''
               set -euo pipefail

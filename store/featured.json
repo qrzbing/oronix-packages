@@ -1100,6 +1100,23 @@
       "tags": ["ai", "llm", "llama.cpp", "vulkan"]
     },
     {
+      "sourceId": "oronix-packages",
+      "attr": "usb-tools",
+      "pname": "oronix-usb-tools",
+      "name": {
+        "en": "Oronix USB Tools",
+        "zh-CN": "Oronix USB 工具集"
+      },
+      "description": {
+        "en": "Standalone pure-C11 USB utilities for Oronix UsbBridge: oronix-usb (list/permission/exec), oronix-usb-serial (RFC 2217 & PTY bridge for CDC/CH340/CP210x/FTDI/PL2303), and oronix-usb-flash (SCSI/BOT mass-storage inspector & raw image flasher).",
+        "zh-CN": "Oronix UsbBridge 独立零依赖 C11 USB 工具集：包含 oronix-usb（设备枚举/授权/透传）、oronix-usb-serial（RFC 2217 与 PTY 串口桥接，支持 CDC/CH340/CP210x/FTDI/PL2303）与 oronix-usb-flash（U 盘/读卡器原始镜像读写与校验）。"
+      },
+      "categories": ["oronix", "tools"],
+      "unfree": false,
+      "systems": ["aarch64-linux", "x86_64-linux"],
+      "tags": ["usb", "serial", "rfc2217", "flash", "esp32", "arduino", "oronix"]
+    },
+    {
       "sourceId": "qrzbing-nur-packages",
       "attr": "qrzCustomized.fex",
       "pname": "fex",
