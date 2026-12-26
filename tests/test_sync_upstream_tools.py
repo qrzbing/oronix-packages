@@ -121,12 +121,44 @@ class TestTagAndUrlValidation(unittest.TestCase):
             "https://evil.example.com/Era-Nova/oronix/v0.5.10/Makefile",
             "https://user:pass@api.github.com/repos/Era-Nova/oronix/releases",
             "https://api.github.com:8443/repos/Era-Nova/oronix/releases",
+            "https://api.github.com:/repos/Era-Nova/oronix/releases",
             "https://raw.githubusercontent.com/Era-Nova/oronix/v0.5.10/../secret",
+            "https://raw.githubusercontent.com/Era-Nova/oronix/v0.5.10/%2e%2e/secret",
+            "https://raw.githubusercontent.com/Era-Nova/oronix/v0.5.10/a\\b",
+            "https://raw.githubusercontent.com/Era-Nova/oronix/v0.5.10/Makefile#frag",
             "https://raw.githubusercontent.com/Era-Nova/oronix/v0.5.10/a b",
         ):
             with self.subTest(bad_url=bad_url):
                 with self.assertRaises(ValueError):
                     sut.validate_https_url(bad_url)
+
+    def test_redirect_handler_blocks_disallowed_hosts_and_strips_auth_off_api_host(self) -> None:
+        import urllib.request
+
+        handler = sut._StrictHttpsRedirectHandler()
+        orig_req = urllib.request.Request(
+            "https://api.github.com/repos/Era-Nova/oronix/releases?per_page=100",
+            headers={"Authorization": "Bearer secret-token", "User-Agent": "test"},
+        )
+        # Redirect to raw.githubusercontent.com strips Authorization header
+        raw_req = handler.redirect_request(
+            orig_req,
+            None,
+            302,
+            "Found",
+            {},
+            "https://raw.githubusercontent.com/Era-Nova/oronix/v0.5.10/wm/oronix-wm-niri/Makefile",
+        )
+        self.assertIsNotNone(raw_req)
+        assert raw_req is not None
+        self.assertFalse(raw_req.has_header("Authorization"))
+        # Redirect to non-HTTPS or untrusted host raises ValueError
+        for evil in (
+            "http://api.github.com/repos/Era-Nova/oronix/releases",
+            "https://evil.example.com/steal",
+        ):
+            with self.assertRaises(ValueError):
+                handler.redirect_request(orig_req, None, 302, "Found", {}, evil)
 
 
 class TestDefaultNixUpdate(unittest.TestCase):
@@ -617,8 +649,8 @@ class TestMockedGitHubMode(unittest.TestCase):
             self.assertEqual(
                 seen_json_urls,
                 [
-                    "https://api.github.com/repos/Era-Nova/oronix-usbbridge/releases?per_page=20",
-                    "https://api.github.com/repos/Era-Nova/oronix/releases?per_page=20",
+                    "https://api.github.com/repos/Era-Nova/oronix-usbbridge/releases?per_page=100",
+                    "https://api.github.com/repos/Era-Nova/oronix/releases?per_page=100",
                 ],
             )
             self.assertEqual(len(seen_raw_urls), 8 + 6)

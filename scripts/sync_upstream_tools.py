@@ -140,6 +140,8 @@ def validate_https_url(url: str) -> str:
     """Enforce strict HTTPS URL targeting only official GitHub API/raw hosts."""
     if not isinstance(url, str) or not url or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in url):
         raise ValueError(f"Unsafe URL: {url!r}")
+    if "\\" in url or "#" in url:
+        raise ValueError(f"URL must not contain backslashes or fragments: {url!r}")
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != "https":
         raise ValueError(f"URL must use https:// scheme: {url!r}")
@@ -147,8 +149,13 @@ def validate_https_url(url: str) -> str:
         raise ValueError(f"URL must not contain userinfo: {url!r}")
     if parsed.port is not None:
         raise ValueError(f"URL must not specify a custom port: {url!r}")
-    if parsed.hostname not in ALLOWED_URL_HOSTS:
+    if parsed.netloc.lower() not in ALLOWED_URL_HOSTS or parsed.hostname not in ALLOWED_URL_HOSTS:
         raise ValueError(f"Disallowed URL host {parsed.hostname!r}: {url!r}")
+    if parsed.fragment:
+        raise ValueError(f"URL must not contain a fragment: {url!r}")
+    lower_path = parsed.path.lower()
+    if any(tok in lower_path for tok in ("%2e", "%2f", "%5c", "%00")):
+        raise ValueError(f"URL path must not contain percent-encoded traversal: {url!r}")
     path_segments = parsed.path.split("/")
     if any(seg in ("..", ".") for seg in path_segments if seg):
         raise ValueError(f"URL path must not contain traversal segments: {url!r}")
@@ -157,7 +164,7 @@ def validate_https_url(url: str) -> str:
 
 def build_releases_url(repo: str) -> str:
     validated_repo = validate_repo(repo)
-    return validate_https_url(f"https://api.github.com/repos/{validated_repo}/releases?per_page=20")
+    return validate_https_url(f"https://api.github.com/repos/{validated_repo}/releases?per_page=100")
 
 
 def build_raw_file_url(repo: str, tag: str, subdir: str, filename: str) -> str:

@@ -103,7 +103,7 @@ jobs:
               ["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"],
               check=True,
           )
-          subprocess.run(["git", "commit", "-m", pr_title], check=True)
+          subprocess.run(["git", "commit", "--no-gpg-sign", "-m", pr_title], check=True)
 
           fetch_proc = subprocess.run(
               ["git", "fetch", "origin", f"refs/heads/{BRANCH}"],
