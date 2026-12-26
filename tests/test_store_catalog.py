@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -126,8 +127,13 @@ class TestLiveStoreAndTemplatesCatalogs(unittest.TestCase):
         self.assertIn("packages.x86_64-linux.usb-tools", data)
         self.assertEqual(data["packages.aarch64-linux.usb-tools"]["pname"], "oronix-usb-tools")
         self.assertEqual(data["packages.x86_64-linux.usb-tools"]["pname"], "oronix-usb-tools")
-        self.assertEqual(data["packages.aarch64-linux.usb-tools"]["version"], "1.0.0")
-        self.assertEqual(data["packages.x86_64-linux.usb-tools"]["version"], "1.0.0")
+        usb_nix = (REPO_ROOT / "pkgs" / "usb-tools" / "default.nix").read_text(encoding="utf-8")
+        usb_ver_match = re.search(r'^\s*version\s*=\s*"([^"]+)";', usb_nix, re.MULTILINE)
+        self.assertIsNotNone(usb_ver_match, "Missing version in pkgs/usb-tools/default.nix")
+        usb_ver = usb_ver_match.group(1)
+        self.assertRegex(usb_ver, r"^\d+\.\d+\.\d+$")
+        self.assertEqual(data["packages.aarch64-linux.usb-tools"]["version"], usb_ver)
+        self.assertEqual(data["packages.x86_64-linux.usb-tools"]["version"], usb_ver)
         self.assertFalse(data["packages.aarch64-linux.usb-tools"]["meta"]["unfree"])
         self.assertEqual(
             data["packages.aarch64-linux.usb-tools"]["meta"]["platforms"],

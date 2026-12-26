@@ -1,0 +1,185 @@
+name: Sync upstream C tools
+
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: sync-upstream-tools
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync-upstream-tools:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout master
+        uses: actions/checkout@v7
+        with:
+          ref: master
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Sync vendored upstream C tools
+        id: sync
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/sync_upstream_tools.py --json-out /tmp/sync-report.json
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = json.loads(Path("/tmp/sync-report.json").read_text(encoding="utf-8"))
+          changed = report.get("changed") is True
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"changed={'true' if changed else 'false'}\n")
+          print(f"Upstream C tools changed: {changed}")
+          PY
+
+      - name: Regenerate store/index.json
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          python3 scripts/generate_store_index.py
+
+      - name: Run Python unit tests
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          PYTHONPATH=pkgs/doctor/src python3 -m unittest discover -s tests -v
+
+      - name: Validate catalogs and store index
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          python3 scripts/check_catalog_flake.py
+          python3 scripts/generate_store_index.py --check
+
+      - name: Run nix flake check
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          nix flake check
+
+      - name: Create or update rolling sync PR
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+
+          BRANCH = "chore/sync-upstream-tools"
+          ALLOWED_PATHS = ["pkgs/usb-tools", "pkgs/wm-niri", "store/index.json"]
+
+          report = json.loads(Path("/tmp/sync-report.json").read_text(encoding="utf-8"))
+          if report.get("changed") is not True:
+              print("Report indicates no changes; skipping PR creation.")
+              raise SystemExit(0)
+
+          pr_title = str(report.get("pr_title") or "chore(pkgs): sync upstream C tools")
+          pr_body = str(report.get("pr_body") or "Automated upstream C-tool sync.")
+
+          subprocess.run(["git", "checkout", "-B", BRANCH], check=True)
+          subprocess.run(["git", "add", "--", *ALLOWED_PATHS], check=True)
+
+          diff_proc = subprocess.run(["git", "diff", "--cached", "--quiet"])
+          if diff_proc.returncode == 0:
+              print("No staged changes after sync; skipping commit and PR.")
+              raise SystemExit(0)
+
+          subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
+          subprocess.run(
+              ["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"],
+              check=True,
+          )
+          subprocess.run(["git", "commit", "-m", pr_title], check=True)
+
+          fetch_proc = subprocess.run(
+              ["git", "fetch", "origin", f"refs/heads/{BRANCH}"],
+              capture_output=True,
+              text=True,
+          )
+          need_push = True
+          remote_sha = ""
+          if fetch_proc.returncode == 0:
+              remote_sha = subprocess.check_output(["git", "rev-parse", "FETCH_HEAD"], text=True).strip()
+              tree_diff = subprocess.run(["git", "diff", "--quiet", "FETCH_HEAD", "HEAD"])
+              if tree_diff.returncode == 0:
+                  need_push = False
+                  print(f"Remote branch {BRANCH} already matches synced tree.")
+
+          if need_push:
+              push_cmd = ["git", "push"]
+              if remote_sha:
+                  push_cmd.append(f"--force-with-lease=refs/heads/{BRANCH}:{remote_sha}")
+              push_cmd.extend(["origin", f"HEAD:refs/heads/{BRANCH}"])
+              subprocess.run(push_cmd, check=True)
+
+          pr_body_path = Path("/tmp/sync-pr-body.md")
+          pr_body_path.write_text(pr_body, encoding="utf-8")
+
+          existing_prs = json.loads(
+              subprocess.check_output(
+                  [
+                      "gh",
+                      "pr",
+                      "list",
+                      "--base",
+                      "master",
+                      "--head",
+                      BRANCH,
+                      "--state",
+                      "open",
+                      "--json",
+                      "number,url",
+                      "--limit",
+                      "5",
+                  ],
+                  text=True,
+              )
+          )
+          if existing_prs:
+              pr_num = str(existing_prs[0]["number"])
+              subprocess.run(
+                  [
+                      "gh",
+                      "pr",
+                      "edit",
+                      pr_num,
+                      "--title",
+                      pr_title,
+                      "--body-file",
+                      str(pr_body_path),
+                  ],
+                  check=True,
+              )
+              print(f"Updated existing sync PR #{pr_num}: {existing_prs[0].get('url')}")
+          else:
+              subprocess.run(
+                  [
+                      "gh",
+                      "pr",
+                      "create",
+                      "--base",
+                      "master",
+                      "--head",
+                      BRANCH,
+                      "--title",
+                      pr_title,
+                      "--body-file",
+                      str(pr_body_path),
+                  ],
+                  check=True,
+              )
+          PY
