@@ -852,6 +852,32 @@ static int scsi_sync_cache_10(struct bot_handle *h) {
  * 5. High-Level Read & Write-with-Verify Operations
  * ------------------------------------------------------------------------- */
 
+/*
+ * Safely open `--read --out <path>` without following symlinks and without
+ * truncating non-regular files (e.g. device nodes or FIFOs).
+ */
+static int flash_open_output_file(const char *path) {
+    if (!path || !*path) return -EINVAL;
+    int fd = open(path, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
+    if (fd < 0) return -errno;
+    struct stat st;
+    if (fstat(fd, &st) != 0) {
+        int err = errno;
+        close(fd);
+        return -err;
+    }
+    if (!S_ISREG(st.st_mode)) {
+        close(fd);
+        return -EINVAL;
+    }
+    if (ftruncate(fd, 0) != 0) {
+        int err = errno;
+        close(fd);
+        return -err;
+    }
+    return fd;
+}
+
 static int write_all_file(int fd, const uint8_t *buf, size_t len) {
     size_t pos = 0U;
     while (pos < len) {
@@ -1551,14 +1577,16 @@ int main(int argc, char **argv) {
             exit_code = 2;
             goto cleanup;
         }
-        int out_fd = open(out_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        int out_fd = flash_open_output_file(out_path);
         if (out_fd < 0) {
             fprintf(stderr, "oronix-usb-flash: cannot open output %s: %s\n",
-                    out_path, strerror(errno));
+                    out_path, strerror(-out_fd));
             goto cleanup;
         }
         rc = flash_read_to_fd(&bot, &cap, offset_blocks, to_read, out_fd, stderr);
-        close(out_fd);
+        if (close(out_fd) != 0 && rc == 0) {
+            rc = -errno;
+        }
         if (rc < 0) {
             fprintf(stderr, "oronix-usb-flash: read failed: %s\n", strerror(-rc));
             goto cleanup;

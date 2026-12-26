@@ -578,13 +578,23 @@ static void test_mock_bot_e2e(void) {
     }
     check(tail_all_zero, "partial final sector cleanly zero-padded");
 
-    /* 4e. Read back to file via flash_read_to_fd and verify exact bytes */
-    int out_fd = open(out_path, O_RDWR | O_CREAT | O_TRUNC, 0600);
-    check(out_fd >= 0, "open readback file");
+    /* 4e. Read back to file via flash_open_output_file + flash_read_to_fd and verify exact bytes */
+    /* Refuse symlinks and non-regular files for --out */
+    char sym_out[256];
+    snprintf(sym_out, sizeof(sym_out), "%s/sym.img", tmp_dir);
+    check(symlink(img_path, sym_out) == 0, "create output symlink");
+    check(flash_open_output_file(sym_out) == -ELOOP, "flash_open_output_file refuses symlink (-ELOOP)");
+    unlink(sym_out);
+    check(flash_open_output_file("/dev/null") == -EINVAL, "flash_open_output_file refuses /dev/null");
+
+    int out_fd = flash_open_output_file(out_path);
+    check(out_fd >= 0, "open readback file via flash_open_output_file");
     check(flash_read_to_fd(&bot, &cap, 10ULL, 257ULL, out_fd, NULL) == 0, "flash_read_to_fd succeeds");
+    check(close(out_fd) == 0, "close readback file cleanly");
+    out_fd = open(out_path, O_RDONLY | O_CLOEXEC);
+    check(out_fd >= 0, "reopen readback file for verification");
     uint8_t *dump = (uint8_t *)malloc(257U * 512U);
     check(dump != NULL, "alloc dump");
-    lseek(out_fd, 0, SEEK_SET);
     check(read_full_file(out_fd, dump, 257U * 512U) == (ssize_t)(257U * 512U), "read dump file");
     check(memcmp(dump, img_data, img_size) == 0, "readback dump matches original image");
     close(out_fd);

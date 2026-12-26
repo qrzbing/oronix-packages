@@ -710,7 +710,11 @@ static void test_live_rfc2217_tcp_bridge(void) {
     check(serial_init_device(&serial) == 0, "init mock FTDI for TCP test");
 
     uint16_t bound_port = 0;
-    int lfd = rfc2217_listen_socket("127.0.0.1", 0U, &bound_port);
+    check(rfc2217_listen_socket("0.0.0.0", 0U, true, &bound_port) == -EACCES,
+          "rfc2217_listen_socket rejects resolved 0.0.0.0 when require_loopback=true");
+    check(rfc2217_listen_socket("::", 0U, true, &bound_port) == -EACCES,
+          "rfc2217_listen_socket rejects resolved :: when require_loopback=true");
+    int lfd = rfc2217_listen_socket("127.0.0.1", 0U, true, &bound_port);
     check(lfd >= 0 && bound_port > 0U, "listen on ephemeral 127.0.0.1 port");
 
     struct rfc_srv_arg sarg = { &serial, lfd, 0 };
@@ -847,6 +851,29 @@ static void test_live_pty_bridge(void) {
     snprintf(link_path, sizeof(link_path), "%s/ttyUSB0", tmp_dir);
     check(pty_create_symlink(slave_name, link_path) == 0, "create PTY symlink");
 
+    /* Verify lstat-based device classifier treats existing symlink-to-pts as symlink, NOT char dev */
+    check(!pty_arg_looks_like_device(link_path, NULL),
+          "existing PTY symlink to /dev/pts/N is NOT misclassified as USB device");
+    check(pty_arg_looks_like_device("/dev/null", NULL),
+          "real char device /dev/null IS classified as device");
+    check(pty_arg_looks_like_device("/dev/bus/usb/001/002", NULL),
+          "/dev/bus/usb/BBB/DDD IS classified as device");
+
+    /* Verify pty_create_symlink refuses to overwrite a regular file */
+    char reg_path[256];
+    snprintf(reg_path, sizeof(reg_path), "%s/regular.txt", tmp_dir);
+    int rfd = open(reg_path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    check(rfd >= 0, "create regular sentinel file");
+    close(rfd);
+    check(pty_create_symlink(slave_name, reg_path) == -EEXIST,
+          "pty_create_symlink refuses to overwrite regular file");
+    /* Verify pty_remove_owned_symlink ignores mismatched targets & regular files */
+    pty_remove_owned_symlink(reg_path, slave_name);
+    check(access(reg_path, F_OK) == 0, "pty_remove_owned_symlink leaves regular file untouched");
+    pty_remove_owned_symlink(link_path, "/dev/pts/99999");
+    check(access(link_path, F_OK) == 0, "pty_remove_owned_symlink leaves symlink with different target");
+    unlink(reg_path);
+
     struct pty_srv_arg parg = { &serial, mfd, initial_pty_baud, 0 };
     pthread_t th;
     check(pthread_create(&th, NULL, pty_srv_thread, &parg) == 0, "start PTY bridge thread");
@@ -917,7 +944,10 @@ static void test_live_pty_bridge(void) {
     parg.stop = 1;
     pthread_join(th, NULL);
     close(mfd);
-    unlink(link_path);
+    pty_remove_owned_symlink(link_path, slave_name);
+    struct stat lst;
+    check(lstat(link_path, &lst) != 0 && errno == ENOENT,
+          "pty_remove_owned_symlink removes owned PTY symlink cleanly");
     rmdir(tmp_dir);
     serial_close_device(&serial);
     pthread_mutex_destroy(&serial.io_mu);

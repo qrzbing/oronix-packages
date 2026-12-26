@@ -930,6 +930,21 @@ static void serial_close_device(struct usb_serial_handle *h) {
     }
 }
 
+static struct serial_line_cfg serial_get_line_cfg(struct usb_serial_handle *h) {
+    pthread_mutex_lock(&h->io_mu);
+    struct serial_line_cfg snap = h->line;
+    pthread_mutex_unlock(&h->io_mu);
+    return snap;
+}
+
+static int serial_set_baud(struct usb_serial_handle *h, uint32_t baud) {
+    pthread_mutex_lock(&h->io_mu);
+    h->line.baud = baud;
+    int rc = serial_apply_line_coding_locked(h);
+    pthread_mutex_unlock(&h->io_mu);
+    return rc;
+}
+
 static int serial_set_line_coding(struct usb_serial_handle *h, const struct serial_line_cfg *cfg) {
     pthread_mutex_lock(&h->io_mu);
     h->line.baud = cfg->baud;
@@ -1750,9 +1765,23 @@ static void *rfc2217_usb_rx_thread(void *arg) {
     return NULL;
 }
 
+static bool sockaddr_is_loopback(const struct sockaddr *sa) {
+    if (!sa) return false;
+    if (sa->sa_family == AF_INET) {
+        const struct sockaddr_in *s4 = (const struct sockaddr_in *)sa;
+        return (ntohl(s4->sin_addr.s_addr) & 0xFF000000U) == 0x7F000000U;
+    }
+    if (sa->sa_family == AF_INET6) {
+        const struct sockaddr_in6 *s6 = (const struct sockaddr_in6 *)sa;
+        return IN6_IS_ADDR_LOOPBACK(&s6->sin6_addr) != 0;
+    }
+    return false;
+}
+
 static int rfc2217_listen_socket(
         const char *host,
         uint16_t port,
+        bool require_loopback,
         uint16_t *bound_port_out) {
     struct addrinfo hints;
     memset(&hints, 0, sizeof(hints));
@@ -1772,6 +1801,10 @@ static int rfc2217_listen_socket(
     int lfd = -1;
     int last_err = EADDRNOTAVAIL;
     for (struct addrinfo *ai = res; ai != NULL; ai = ai->ai_next) {
+        if (require_loopback && !sockaddr_is_loopback(ai->ai_addr)) {
+            last_err = EACCES;
+            continue;
+        }
         int fd = socket(ai->ai_family, ai->ai_socktype | SOCK_CLOEXEC, ai->ai_protocol);
         if (fd < 0) {
             last_err = errno;
@@ -1827,6 +1860,8 @@ static int run_rfc2217_server(
             if (errno == EINTR || errno == EAGAIN) continue;
             return -errno;
         }
+        int cfl = fcntl(cfd, F_GETFD);
+        if (cfl >= 0) (void)fcntl(cfd, F_SETFD, cfl | FD_CLOEXEC);
         int one = 1;
         (void)setsockopt(cfd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
 
@@ -1844,12 +1879,20 @@ static int run_rfc2217_server(
         cbs.on_modem_ctrl = rfc2217_bridge_modem_ctrl;
         cbs.on_purge = rfc2217_bridge_purge;
 
+        struct serial_line_cfg initial_line = serial_get_line_cfg(serial);
         struct rfc2217_session sess;
-        rfc2217_init(&sess, &serial->line, &cbs);
+        rfc2217_init(&sess, &initial_line, &cbs);
         (void)rfc2217_send_greeting(&sess);
 
         pthread_t rx_th;
-        bool rx_started = (pthread_create(&rx_th, NULL, rfc2217_usb_rx_thread, &bridge) == 0);
+        int th_rc = pthread_create(&rx_th, NULL, rfc2217_usb_rx_thread, &bridge);
+        if (th_rc != 0) {
+            shutdown(cfd, SHUT_RDWR);
+            close(cfd);
+            pthread_mutex_destroy(&bridge.write_mu);
+            if (accept_once) return -th_rc;
+            continue;
+        }
 
         uint8_t in_buf[2048];
         while (!bridge.stop_client && !g_stop_signal && !(ext_stop && *ext_stop)) {
@@ -1881,9 +1924,7 @@ static int run_rfc2217_server(
 
         bridge.stop_client = 1;
         shutdown(cfd, SHUT_RDWR);
-        if (rx_started) {
-            pthread_join(rx_th, NULL);
-        }
+        pthread_join(rx_th, NULL);
         close(cfd);
         pthread_mutex_destroy(&bridge.write_mu);
 
@@ -2027,19 +2068,60 @@ static int pty_open_raw(
 }
 
 static int pty_create_symlink(const char *slave_name, const char *symlink_path) {
+    if (!slave_name || !*slave_name || !symlink_path || !*symlink_path) {
+        return -EINVAL;
+    }
+    if (symlink(slave_name, symlink_path) == 0) {
+        return 0;
+    }
+    if (errno != EEXIST) {
+        return -errno;
+    }
     struct stat st;
-    if (lstat(symlink_path, &st) == 0) {
-        if (!S_ISLNK(st.st_mode)) {
-            return -EEXIST;
-        }
-        if (unlink(symlink_path) != 0) {
-            return -errno;
-        }
+    if (lstat(symlink_path, &st) != 0) {
+        return -errno;
+    }
+    if (!S_ISLNK(st.st_mode)) {
+        return -EEXIST;
+    }
+    if (unlink(symlink_path) != 0) {
+        return -errno;
     }
     if (symlink(slave_name, symlink_path) != 0) {
         return -errno;
     }
     return 0;
+}
+
+/* Remove symlink_path ONLY if it is still a symlink pointing to expected_target. */
+static void pty_remove_owned_symlink(const char *symlink_path, const char *expected_target) {
+    if (!symlink_path || !expected_target) return;
+    struct stat st;
+    if (lstat(symlink_path, &st) != 0 || !S_ISLNK(st.st_mode)) {
+        return;
+    }
+    char target[PATH_MAX];
+    ssize_t n = readlink(symlink_path, target, sizeof(target) - 1U);
+    if (n <= 0) return;
+    target[n] = '\0';
+    if (strcmp(target, expected_target) == 0) {
+        (void)unlink(symlink_path);
+    }
+}
+
+/*
+ * Decide whether the token immediately after `--pty` looks like a USB device
+ * argument rather than a PTY symlink path. Uses lstat() (never stat()) so a
+ * stale symlink pointing to /dev/pts/N is NOT misclassified as a char device.
+ */
+static bool pty_arg_looks_like_device(const char *nxt, const char *env_fd_str) {
+    if (!nxt || !*nxt) return true;
+    if (nxt[0] == '-') return true;
+    if (strncmp(nxt, "/dev/bus/usb/", 13) == 0) return true;
+    if (env_fd_str && env_fd_str[0] != '\0' && strcmp(nxt, env_fd_str) == 0) return true;
+    struct stat st;
+    if (lstat(nxt, &st) == 0 && S_ISCHR(st.st_mode)) return true;
+    return false;
 }
 
 struct pty_bridge_ctx {
@@ -2124,7 +2206,10 @@ static int run_pty_bridge(
     }
 
     pthread_t rx_th;
-    bool rx_started = (pthread_create(&rx_th, NULL, pty_usb_rx_thread, &ctx) == 0);
+    int th_rc = pthread_create(&rx_th, NULL, pty_usb_rx_thread, &ctx);
+    if (th_rc != 0) {
+        return -th_rc;
+    }
 
     uint8_t tx_buf[2048];
     while (!ctx.stop_flag && !g_stop_signal && !(ext_stop && *ext_stop)) {
@@ -2145,9 +2230,7 @@ static int run_pty_bridge(
             uint32_t cur_baud = termios_speed_to_baud(cfgetospeed(&cur_tio));
             if (cur_baud != 0U && cur_baud != last_pty_baud) {
                 last_pty_baud = cur_baud;
-                struct serial_line_cfg next = serial->line;
-                next.baud = cur_baud;
-                (void)serial_set_line_coding(serial, &next);
+                (void)serial_set_baud(serial, cur_baud);
             }
         }
 
@@ -2172,9 +2255,7 @@ static int run_pty_bridge(
     }
 
     ctx.stop_flag = 1;
-    if (rx_started) {
-        pthread_join(rx_th, NULL);
-    }
+    pthread_join(rx_th, NULL);
     return ctx.usb_fatal ? -ENODEV : 0;
 }
 
@@ -2348,11 +2429,7 @@ int main(int argc, char **argv) {
             mode_pty = true;
             if (i + 1 < argc) {
                 const char *nxt = argv[i + 1];
-                bool is_usb_path = (strncmp(nxt, "/dev/bus/usb/", 13) == 0);
-                bool is_env_fd = (env_fd_str && env_fd_str[0] != '\0' && strcmp(nxt, env_fd_str) == 0);
-                struct stat st;
-                bool is_char_dev = (stat(nxt, &st) == 0 && S_ISCHR(st.st_mode));
-                if (nxt[0] != '-' && !is_usb_path && !is_env_fd && !is_char_dev) {
+                if (!pty_arg_looks_like_device(nxt, env_fd_str)) {
                     pty_symlink = nxt;
                     i++;
                 }
@@ -2487,7 +2564,7 @@ int main(int argc, char **argv) {
     int exit_code = 0;
     if (mode_rfc2217) {
         uint16_t actual_port = bind_port;
-        int lfd = rfc2217_listen_socket(bind_host, bind_port, &actual_port);
+        int lfd = rfc2217_listen_socket(bind_host, bind_port, !allow_non_loopback, &actual_port);
         if (lfd < 0) {
             fprintf(stderr, "oronix-usb-serial: failed to bind %s:%u: %s\n",
                     bind_host, (unsigned)bind_port, strerror(-lfd));
@@ -2541,7 +2618,7 @@ int main(int argc, char **argv) {
 
             int brc = run_pty_bridge(&serial, mfd, initial_pty_baud, NULL);
             if (created_link) {
-                unlink(pty_symlink);
+                pty_remove_owned_symlink(pty_symlink, slave_name);
             }
             close(mfd);
             if (brc < 0 && !g_stop_signal) {
