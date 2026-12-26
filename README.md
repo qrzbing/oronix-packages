@@ -126,26 +126,7 @@ oronix-steam-arm64 stop
 - `oronix-usb-serial` — userspace USB-to-Serial bridge (`--rfc2217` / `--pty`) for CDC-ACM, CH340/CH341/CH9102/CH343, CP210x, FTDI, and PL2303 adapters.
 - `oronix-usb-flash` — USB Mass Storage SCSI/BOT inspector, reader, and raw image flasher (`--info`, `--read`, `--write --yes-overwrite-device --verify`).
 
-Once `Era-Nova/oronix-usbbridge` tags and publishes an official GitHub Release, add the generated `"usbbridge"` entry (from its release workflow summary) under `packages` in `catalog/updates-v1.json`:
-
-```json
-"usbbridge": {
-  "id": "usbbridge",
-  "packageName": "today.honkai.oronix.usbbridge",
-  "versionCode": 1,
-  "versionName": "1.0.0",
-  "sha256": "<64-hex-sha256-of-release-apk>",
-  "sizeBytes": 0,
-  "apkUrl": "https://github.com/Era-Nova/oronix-usbbridge/releases/download/v1.0.0/oronix-usbbridge-v1.0.0.apk",
-  "releaseUrl": "https://github.com/Era-Nova/oronix-usbbridge/releases/tag/v1.0.0",
-  "protocolVersion": 1,
-  "date": "YYYY-MM-DD",
-  "summary": {
-    "en": "Oronix UsbBridge v1.0.0",
-    "zh-CN": "Oronix UsbBridge v1.0.0"
-  }
-}
-```
+`catalog/updates-v1.json` ships the initial `"usbbridge"` `v1.0.0` entry for legacy fallback (`Oronix <= v0.5.9` / `v0.5.10-rc2`). Starting with `Oronix >= v0.5.10`, official stable APK releases from `Era-Nova/{oronix,oronix-keyboard,oronix-usbbridge}` self-publish single-hop `release-meta/release-manifest.json` directly from each repository without manual edits to `catalog/updates-v1.json`.
 
 ## Binary Cache / 二进制缓存
 
@@ -158,20 +139,23 @@ extra-trusted-public-keys = honkai.cachix.org-1:pl519y6s+PfkAR9Iqwsy5o5e+wjE2AZZ
 
 Upstream packages inside presets (`blender`, `krita`, `vscodium`, `llama-cpp-vulkan`, etc.) are served directly from `https://cache.nixos.org`.
 
-## Updating Drivers & Verifying / 驱动更新与本地验证
+## Updating Drivers, Syncing Upstream Tools & Verifying / 驱动更新、上游工具同步与本地验证
 
-GitHub Actions (`.github/workflows/update-drivers.yml`) refreshes `drivers/drivers.json` daily at `04:00 UTC` and commits only when upstream releases actually change.
+- **GPU driver catalog (`.github/workflows/update-drivers.yml`)**: refreshes `drivers/drivers.json` daily at `04:00 UTC` and commits only when upstream releases actually change (chaining `ci-cachix.yml` on change).
+- **Upstream C-tool drift guard (`.github/workflows/sync-upstream-tools.yml`)**: compares vendored `pkgs/usb-tools/src/` (`Era-Nova/oronix-usbbridge/cli/`) and `pkgs/wm-niri/` (`Era-Nova/oronix/wm/oronix-wm-niri/`) against the latest stable upstream release daily at `05:00 UTC`; when changed, runs all unit/catalog/`nix flake check` gates and opens/updates a rolling PR on `chore/sync-upstream-tools` (never pushing directly to `master`).
 
 ```bash
 # Refresh Turnip driver catalog (pure Python 3 stdlib)
 python3 scripts/update_drivers.py
 
-# Check whether drivers/drivers.json is up to date (CI-friendly)
+# Check whether drivers/drivers.json or vendored C tools are up to date (CI-friendly)
 python3 scripts/update_drivers.py --check
+python3 scripts/sync_upstream_tools.py --check
 
 # Run unit tests & JSON <-> Flake cross-validation
-python3 -m unittest discover -s tests -v
+PYTHONPATH=pkgs/doctor/src python3 -m unittest discover -s tests -v
 python3 scripts/check_catalog_flake.py
+python3 scripts/generate_store_index.py --check
 
 # Verify Nix flake checks & outputs
 nix flake show --all-systems
