@@ -1,37 +1,37 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T06:58:58Z",
+  "generatedAt": "2026-12-26T11:00:05Z",
   "packages": {
     "oronix": {
       "id": "oronix",
       "packageName": "today.honkai.oronix",
-      "versionCode": 26,
-      "versionName": "0.5.9",
-      "sha256": "5617c12878489960a30eab26ec9a8904842f2a05206a2884df67638e39565184",
-      "sizeBytes": 1439671,
-      "apkUrl": "https://github.com/qrzbing/oronix/releases/download/v0.5.9/oronix-v0.5.9.apk",
-      "releaseUrl": "https://github.com/qrzbing/oronix/releases/tag/v0.5.9",
+      "versionCode": 29,
+      "versionName": "0.5.10",
+      "sha256": "30c344be46aec6e21e2433a1c971e95b40c4bc5e582cd4d81ade9be0a5f74b1c",
+      "sizeBytes": 1521663,
+      "apkUrl": "https://github.com/qrzbing/oronix/releases/download/v0.5.10/oronix-v0.5.10.apk",
+      "releaseUrl": "https://github.com/qrzbing/oronix/releases/tag/v0.5.10",
       "date": "2026-12-26",
       "summary": {
-        "en": "External Linux desktop WM (oronix-wm-v1 + oronix-wm-niri in Store/presets), physical-keyboard Android IME window modes & Toggle IME shortcut, and retired SPI Desktop companion",
-        "zh-CN": "外部 Linux 桌面窗口管理器架构（oronix-wm-v1 与商店/预设内置 Niri 桌面）、实体键盘安卓输入法窗口策略与全局开关快捷键，移除废弃 SPI 伴侣扩展"
+        "en": "Add native USB OTG passthrough with live hotplug via the standalone zero-network Oronix UsbBridge companion APK",
+        "zh-CN": "支持基于独立零网络权限伴生插件 Oronix UsbBridge 的原生 USB OTG 透传与实时热插拔"
       }
     },
     "keybridge": {
       "id": "keybridge",
       "packageName": "today.honkai.oronix.keybridge",
-      "versionCode": 26,
-      "versionName": "0.5.9",
-      "sha256": "e920d8140a4c0721b12d40cbb7b3d0c4d193e859e8b6119af5dfb8c87ca787db",
+      "versionCode": 27,
+      "versionName": "1.0.0",
+      "sha256": "85a9d7d3cb91fc5fec0afc0909e14ec6058e1218df5e50ab546a91b8e1a73ece",
       "sizeBytes": 41757,
-      "apkUrl": "https://github.com/qrzbing/oronix/releases/download/v0.5.9/oronix-keybridge-v0.5.9.apk",
-      "releaseUrl": "https://github.com/qrzbing/oronix/releases/tag/v0.5.9",
-      "minHostVersionCode": 24,
+      "apkUrl": "https://github.com/Era-Nova/oronix-keyboard/releases/download/v1.0.0/oronix-keybridge-v1.0.0.apk",
+      "releaseUrl": "https://github.com/Era-Nova/oronix-keyboard/releases/tag/v1.0.0",
+      "minHostVersionCode": 27,
       "protocolVersion": 1,
       "date": "2026-12-26",
       "summary": {
-        "en": "Zero-network hardware shortcut companion built with R8 shrinking",
-        "zh-CN": "零网络权限硬件快捷键伴生插件（R8 精简构建）"
+        "en": "Initial standalone Oronix KeyBridge release (zero-network, R8-shrunk, IPC v1)",
+        "zh-CN": "Oronix KeyBridge 独立仓库首个正式版本（零网络权限、R8 精简构建、IPC v1）"
       }
     },
     "usbbridge": {
